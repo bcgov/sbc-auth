@@ -414,8 +414,8 @@ describe('Account settings ExistingAPIKeys.vue', () => {
 
     async function mountWithEligibility (eligibility: () => Promise<any>, isCreateEnabled = true) {
       vi.spyOn(LaunchDarklyService, 'getFlag').mockReturnValue(isCreateEnabled)
-      getApiEligibility.mockClear()
-      getApiEligibility.mockImplementation(eligibility)
+      // drop the call from the default mount in beforeEach
+      getApiEligibility.mockClear().mockImplementation(eligibility)
       wrapper.destroy()
       wrapper = await wrapperFactory()
       await flushPromises()
