@@ -30,6 +30,9 @@ on:
           - "true"
 jobs:
   account-mailer-cd:
+    permissions:
+      contents: write
+      id-token: write
     uses: bcgov/bcregistry-sre/.github/workflows/backend-cd.yaml@main
     with:
       target: ${{ inputs.target }}

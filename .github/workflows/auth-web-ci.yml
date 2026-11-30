@@ -16,6 +16,9 @@ defaults:
 
 jobs:
   account-ui-ci:
+    permissions:
+      contents: read
+      pull-requests: write
     uses: bcgov/bcregistry-sre/.github/workflows/frontend-ci.yaml@main
     with:
       node_version: "24"
