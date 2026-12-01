@@ -277,7 +277,7 @@
                 ADVANCED SETTINGS
               </v-subheader>
               <v-list-item
-                v-if="vendorConnectionsPermission"
+                v-if="canAccessRoute('vendor-connections')"
                 dense
                 class="py-1 px-4"
                 aria-label="Third-Party Connections"
@@ -296,8 +296,7 @@
                 <v-list-item-title>Third-Party Connections</v-list-item-title>
               </v-list-item>
               <v-list-item
-                v-if="developerAccessPermission"
-                v-can:VIEW_DEVELOPER_ACCESS.hide
+                v-if="canAccessRoute('developer-access')"
                 dense
                 class="py-1 px-4"
                 aria-label="Developer Access"
@@ -324,7 +323,10 @@
         name="fade"
         mode="out-in"
       >
-        <router-view class="account-settings__content pt-7 pb-10 px-10" />
+        <router-view
+          v-if="!isLoading"
+          class="account-settings__content pt-7 pb-10 px-10"
+        />
       </transition>
     </v-card>
   </v-container>
@@ -335,12 +337,14 @@ import { AccountStatus, Pages, Permission, Role } from '@/util/constants'
 import { Component, Mixins, Prop } from 'vue-property-decorator'
 import { Member, Organization } from '@/models/Organization'
 import { mapActions, mapState } from 'pinia'
+import AccountChangeMixin from '@/components/auth/mixins/AccountChangeMixin.vue'
 import AccountInactiveAlert from '@/components/auth/common/AccountInactiveAlert.vue'
 import AccountMixin from '@/components/auth/mixins/AccountMixin.vue'
 import AccountSuspendAlert from '@/components/auth/common/AccountSuspendAlert.vue'
 import CommonUtils from '@/util/common-util'
 import ConfigHelper from '@/util/config-helper'
 import { KCUserProfile } from 'sbc-common-components/src/models/KCUserProfile'
+import { Route } from 'vue-router'
 import { canViewVendorConnections } from '@/util/vendor-connection-util'
 import { useOrgStore } from '@/stores/org'
 import { useUserStore } from '@/stores/user'
@@ -367,7 +371,7 @@ import { useUserStore } from '@/stores/user'
       ])
     }
   })
-export default class AccountSettings extends Mixins(AccountMixin) {
+export default class AccountSettings extends Mixins(AccountMixin, AccountChangeMixin) {
   @Prop({ default: -1 }) private orgId: number
   private readonly currentMembership!: Member
   private readonly currentUser!: KCUserProfile
@@ -442,6 +446,18 @@ export default class AccountSettings extends Mixins(AccountMixin) {
     return this.isPremiumAccount && [Permission.VIEW_DEVELOPER_ACCESS].some(per => this.permissions.includes(per))
   }
 
+  // route access rules for restricted routes
+  get routeAccess (): Record<string, boolean> {
+    return {
+      'vendor-connections': this.vendorConnectionsPermission,
+      'developer-access': this.developerAccessPermission
+    }
+  }
+
+  canAccessRoute (name): boolean {
+    return this.routeAccess[name] !== false
+  }
+
   get advancedSettingsPermission () {
     return this.vendorConnectionsPermission || this.developerAccessPermission
   }
@@ -465,8 +481,23 @@ export default class AccountSettings extends Mixins(AccountMixin) {
     await this.syncOrganization(this.orgId)
     await this.syncMembership(this.orgId)
     this.isLoading = false
+    this.checkRouteAccess()
+    // check access if account was switched (since account switching doesn't re-mount the component)
+    this.setAccountChangedHandler(() => this.checkRouteAccess())
     // LaunchDarkly flags load async; refresh nav once membership data is ready
     this.$nextTick(() => this.$forceUpdate())
+  }
+
+  // block in-app navigation (eg. back/forward) to a page the user can't access
+  private beforeRouteUpdate (to: Route, from: Route, next: (to?: string) => void) {
+    next(!this.isLoading && !this.canAccessRoute(to.name) ? this.accountInfoUrl : undefined)
+  }
+
+  private checkRouteAccess () {
+    // redirect to Account Info page when route access is not allowed
+    if (!this.canAccessRoute(this.$route.name)) {
+      this.$router.replace(this.accountInfoUrl)
+    }
   }
 }
 </script>
