@@ -1,3 +1,4 @@
+# ruff: noqa: T201
 """Ad hoc: render an email template with a test payload and POST it to the notify API.
 
 Usage (from queue_services/account-mailer):
@@ -102,9 +103,7 @@ RECEIPT_TEMPLATE_VARS = {
         ],
         "createdOn": "2026-12-02T09:51:55+00:00",
         "references": [{"invoiceNumber": "REG0123456", "id": 1, "statusCode": "COMPLETED"}],
-        "receipts": [
-            {"receiptAmount": 30.0, "id": 1, "receiptDate": "2026-12-02T09:52:03", "receiptNumber": "99123"}
-        ],
+        "receipts": [{"receiptAmount": 30.0, "id": 1, "receiptDate": "2026-12-02T09:52:03", "receiptNumber": "99123"}],
         "statusCode": "COMPLETED",
         "folioNumber": "1234567890",
     },
@@ -221,7 +220,7 @@ def payment_receipt_attachments(token: str) -> list:
     )
 
 
-def product_confirmation_attachments(token: str) -> list:  # pylint: disable=unused-argument
+def product_confirmation_attachments(token: str) -> list:  # noqa: ARG001
     """MHR Qualified Supplier agreement (bucket)."""
     return bucket_pdf(MHR_QS_AGREEMENT_FILE, "1")
 
@@ -560,9 +559,7 @@ TEMPLATES = {
         "vars": {"paid_amount": "80.00"},
     },
     "paymanet_pending": {
-        "subject": (
-            "[BC Registries and Online Services] Payment is now due for pending transaction on your account"
-        ),
+        "subject": ("[BC Registries and Online Services] Payment is now due for pending transaction on your account"),
         "vars": {"cfsAccountId": "CFS-0001", "transactionAmount": "50.00"},
     },
     "payment_receipt_notification": {
