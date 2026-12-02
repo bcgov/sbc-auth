@@ -15,7 +15,7 @@
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, or_
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, or_
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import joinedload, relationship
 
@@ -34,6 +34,11 @@ class AffiliationInvitation(BaseModel):  # pylint: disable=too-many-instance-att
     """Model for an Affiliation Invitation record."""
 
     __tablename__ = "affiliation_invitations"
+    __table_args__ = (
+        # Speeds up finding PENDING invitations for a recipient email, used when batch-sending
+        # unaffiliated invitations to reuse an existing token per contact.
+        Index("ix_affiliation_invitations_recipient_email_status", "recipient_email", "invitation_status_code"),
+    )
 
     id = Column(Integer, primary_key=True)
     from_org_id = Column(ForeignKey("orgs.id"), nullable=True, index=True)
@@ -45,7 +50,8 @@ class AffiliationInvitation(BaseModel):  # pylint: disable=too-many-instance-att
     recipient_email = Column(String(8000), nullable=True)
     sent_date = Column(DateTime, nullable=False)
     accepted_date = Column(DateTime, nullable=True)
-    token = Column(String(100), nullable=True)  # stores the one time affiliation invitation token
+    # stores the affiliation invitation token; one token can be shared by a batch of invitations
+    token = Column(String(100), nullable=True, index=True)
     login_source = Column(String(20), nullable=True)
     invitation_status_code = Column(ForeignKey("invitation_statuses.code"), nullable=False, default="PENDING")
     type = Column(ForeignKey("affiliation_invitation_types.code"), nullable=False, default="EMAIL")

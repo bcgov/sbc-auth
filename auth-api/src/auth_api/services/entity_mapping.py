@@ -33,6 +33,9 @@ class EntityMappingService:
     This manages updating, retrieving Affiliations in Entity Mapping data via the EntityMapping model.
     """
 
+    # Max identifiers per legal-api affiliation_mappings request.
+    FETCH_CHUNK_SIZE = 250
+
     @staticmethod
     def paginate_from_affiliations(org_id: int, search_details: AffiliationSearchDetails):
         """Get affiliations from DB based on priority mapping logic.
@@ -221,7 +224,11 @@ class EntityMappingService:
 
     @staticmethod
     def _update_existing_mapping(
-        existing_mapping: EntityMapping | None, nr_identifier: str, bootstrap_identifier: str, business_identifier: str
+        existing_mapping: EntityMapping | None,
+        nr_identifier: str,
+        bootstrap_identifier: str,
+        business_identifier: str,
+        commit: bool = True,
     ) -> bool:
         """Update an existing mapping with new identifiers if they fill in missing values.
 
@@ -247,7 +254,8 @@ class EntityMappingService:
                 f"bootstrap_identifier: {bootstrap_identifier}, "
                 f"nr_identifier: {nr_identifier}"
             )
-            existing_mapping.save()
+            if commit:
+                existing_mapping.save()
         return should_update
 
     @staticmethod
@@ -300,7 +308,7 @@ class EntityMappingService:
 
     @staticmethod
     @user_context
-    def from_entity_details(entity_details: dict, skip_auth: bool = False, **kwargs):
+    def from_entity_details(entity_details: dict, skip_auth: bool = False, commit: bool = True, **kwargs):
         """Create and populate an EntityMapping object from entity details.
 
         Only updates an existing row if the new data fills in missing identifiers.
@@ -323,7 +331,7 @@ class EntityMappingService:
 
         existing_mapping = db.session.query(EntityMapping).filter(and_(*conditions)).first()
         if EntityMappingService._update_existing_mapping(
-            existing_mapping, nr_identifier, bootstrap_identifier, business_identifier
+            existing_mapping, nr_identifier, bootstrap_identifier, business_identifier, commit=commit
         ):
             return
 
@@ -338,7 +346,10 @@ class EntityMappingService:
             f"bootstrap_identifier: {bootstrap_identifier}, "
             f"nr_identifier: {nr_identifier}"
         )
-        new_mapping.save()
+        if commit:
+            new_mapping.save()
+        else:
+            db.session.add(new_mapping)
 
     @staticmethod
     def populate_entity_mapping_for_identifier(identifier: str):
@@ -348,24 +359,57 @@ class EntityMappingService:
             # COLIN businesses aren't in LEAR, so there are no extra mappings details to fetch.
             EntityMappingService.from_entity_details({"identifier": identifier}, skip_auth=True)
             return
-        if entity_mapping := EntityMappingService.fetch_entity_mapping_details(identifier):
+        if entity_mapping := EntityMappingService.fetch_entity_mapping_details([identifier]):
             EntityMappingService.from_entity_details(entity_mapping[0], skip_auth=True)
 
     @staticmethod
-    def fetch_entity_mapping_details(identifier: str):
-        """Return affiliation details by calling the source api."""
-        current_app.logger.info(f"Fetching entity mapping for identifier: {identifier}")
+    def populate_entity_mappings_for_identifiers(identifiers: list[str]):
+        """Populate entity mappings for many identifiers with chunked legal-api lookups and a single commit."""
+        if not identifiers:
+            return
+        entities = db.session.query(Entity).filter(Entity.business_identifier.in_(identifiers)).all()
+        colin_identifiers = {entity.business_identifier for entity in entities if not entity.is_loaded_lear}
+
+        entity_details_list = [
+            {"identifier": identifier} for identifier in identifiers if identifier in colin_identifiers
+        ]
+        if lear_identifiers := [identifier for identifier in identifiers if identifier not in colin_identifiers]:
+            fetched = EntityMappingService.fetch_entity_mapping_details(lear_identifiers) or []
+            for identifier in lear_identifiers:
+                # Same as the single-identifier path: use the first row returned for the identifier.
+                if entity_details := next(
+                    (
+                        row
+                        for row in fetched
+                        if identifier in (row.get("identifier"), row.get("nrNumber"), row.get("bootstrapIdentifier"))
+                    ),
+                    None,
+                ):
+                    entity_details_list.append(entity_details)
+
+        # Rows added earlier in the loop are autoflushed, so later lookups see them as they would with commits.
+        for entity_details in entity_details_list:
+            EntityMappingService.from_entity_details(entity_details, skip_auth=True, commit=False)
+        db.session.commit()
+
+    @staticmethod
+    def fetch_entity_mapping_details(identifiers: list[str]):
+        """Return affiliation details by calling the source api, in chunks for a list of identifiers."""
+        current_app.logger.info(f"Fetching entity mapping for identifiers: {identifiers}")
         token = RestService.get_service_account_token(
             config_id="ENTITY_SVC_CLIENT_ID",
             config_secret="ENTITY_SVC_CLIENT_SECRET",  # noqa: S106
         )
         new_url = f"{current_app.config.get('LEGAL_API_URL')}{current_app.config.get('LEGAL_API_VERSION_2')}"
         endpoint = f"{new_url}/businesses/search/affiliation_mappings"
-        try:
-            response = RestService.post(endpoint, token=token, data={"identifiers": [identifier]})
-            return response.json().get("entityDetails")
-        except HTTPError as http_error:
-            # If this fails, we should still allow affiliation search to continue.
-            current_app.logger.error("Failed to get affiliations mappings for identifier: %s", identifier)
-            current_app.logger.error(http_error)
-        return None
+        results = []
+        for start in range(0, len(identifiers), EntityMappingService.FETCH_CHUNK_SIZE):
+            chunk = identifiers[start : start + EntityMappingService.FETCH_CHUNK_SIZE]
+            try:
+                response = RestService.post(endpoint, token=token, data={"identifiers": chunk})
+                results.extend(response.json().get("entityDetails") or [])
+            except HTTPError as http_error:
+                # If this fails, we should still allow affiliation search to continue.
+                current_app.logger.error("Failed to get affiliations mappings for identifiers: %s", chunk)
+                current_app.logger.error(http_error)
+        return results

@@ -1,6 +1,8 @@
 """Unit tests for the EntityMapping service."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+from requests import HTTPError
 
 from auth_api.models.affiliation import Affiliation as AffiliationModel
 from auth_api.models.dataclass import AffiliationSearchDetails
@@ -317,3 +319,89 @@ def test_get_filtered_affiliations_pagination_limit_one(session):
     assert len(results) == 1
     assert has_more is True
     assert results[0][0] == ["BC1234569"]
+
+
+# Same inputs as test_from_entity_details_multiple_identifiers: duplicates, fill-ins and new rows.
+MAPPING_SCENARIO = [
+    {"identifier": None, "bootstrapIdentifier": None, "nrNumber": "NR1234567"},
+    {"nrNumber": "NR1234567"},
+    {"identifier": None, "bootstrapIdentifier": "T1234567", "nrNumber": "NR1234567"},
+    {"identifier": None, "bootstrapIdentifier": "T7654321", "nrNumber": "NR1234567"},
+    {"identifier": "BC1234567", "bootstrapIdentifier": "T1234567", "nrNumber": "NR1234567"},
+    {"identifier": None, "bootstrapIdentifier": "T5234567", "nrNumber": None},
+    {"identifier": "BC5234567", "bootstrapIdentifier": "T5234567", "nrNumber": None},
+    {"identifier": "BC6234567", "bootstrapIdentifier": None, "nrNumber": None},
+    {"bootstrapIdentifier": "T5234562", "nrNumber": "NR1234563"},
+    {"bootstrapIdentifier": "T5234563", "nrNumber": "NR1234563"},
+    {"identifier": "BC6534567", "bootstrapIdentifier": "T5234563", "nrNumber": "NR1234563"},
+]
+
+
+def _mapping_rows(session):
+    return [
+        (row.nr_identifier, row.bootstrap_identifier, row.business_identifier)
+        for row in session.query(EntityMapping).order_by(EntityMapping.id).all()
+    ]
+
+
+def test_from_entity_details_without_commit_matches_committed(session):
+    """Assert applying rows uncommitted and committing once gives the same rows as committing each row."""
+    for entity_details in MAPPING_SCENARIO:
+        EntityMappingService.from_entity_details(entity_details, skip_auth=True)
+    committed_rows = _mapping_rows(session)
+
+    session.query(EntityMapping).delete()
+    session.commit()
+
+    for entity_details in MAPPING_SCENARIO:
+        EntityMappingService.from_entity_details(entity_details, skip_auth=True, commit=False)
+    session.commit()
+    assert _mapping_rows(session) == committed_rows
+
+
+def test_populate_entity_mappings_for_identifiers(session):
+    """Assert COLIN businesses skip LEAR, LEAR businesses are fetched in one call, and rows commit once."""
+    Entity(business_identifier="BC0000001", corp_type_code="BC", is_loaded_lear=False).save()
+    Entity(business_identifier="BC0000002", corp_type_code="BC", is_loaded_lear=True).save()
+    lear_rows = [
+        {"identifier": "BC0000002", "bootstrapIdentifier": "T0000002", "nrNumber": "NR0000002"},
+        {"identifier": "BC0000003", "bootstrapIdentifier": None, "nrNumber": None},
+    ]
+
+    with (
+        patch.object(EntityMappingService, "fetch_entity_mapping_details", return_value=lear_rows) as mock_fetch,
+        patch.object(EntityMapping, "save") as mock_save,
+    ):
+        EntityMappingService.populate_entity_mappings_for_identifiers(
+            ["BC0000001", "BC0000002", "BC0000003", "BC0000004"]
+        )
+
+    mock_fetch.assert_called_once_with(["BC0000002", "BC0000003", "BC0000004"])
+    mock_save.assert_not_called()  # no per-row commits
+    assert sorted(_mapping_rows(session), key=lambda row: row[2]) == [
+        (None, None, "BC0000001"),
+        ("NR0000002", "T0000002", "BC0000002"),
+        (None, None, "BC0000003"),
+    ]
+
+
+def test_fetch_entity_mapping_details_chunks_and_survives_failed_chunk(app):
+    """Assert identifiers are sent in chunks and one failed chunk doesn't lose the others."""
+    responses = [
+        MagicMock(json=lambda: {"entityDetails": [{"identifier": "BC1"}, {"identifier": "BC2"}]}),
+        HTTPError("legal-api down"),
+        MagicMock(json=lambda: {"entityDetails": [{"identifier": "BC5"}]}),
+    ]
+    with (
+        patch.object(EntityMappingService, "FETCH_CHUNK_SIZE", 2),
+        patch("auth_api.services.entity_mapping.RestService.get_service_account_token", return_value="token"),
+        patch("auth_api.services.entity_mapping.RestService.post", side_effect=responses) as mock_post,
+    ):
+        result = EntityMappingService.fetch_entity_mapping_details(["BC1", "BC2", "BC3", "BC4", "BC5"])
+
+    assert [call.kwargs["data"]["identifiers"] for call in mock_post.call_args_list] == [
+        ["BC1", "BC2"],
+        ["BC3", "BC4"],
+        ["BC5"],
+    ]
+    assert result == [{"identifier": "BC1"}, {"identifier": "BC2"}, {"identifier": "BC5"}]
