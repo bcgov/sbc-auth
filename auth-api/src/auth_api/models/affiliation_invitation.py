@@ -197,6 +197,24 @@ class AffiliationInvitation(BaseModel):  # pylint: disable=too-many-instance-att
         )
 
     @classmethod
+    def find_pending_invitations_by_token(cls, token: str, invitation_type: str) -> list:
+        """Find all pending, non-deleted affiliation invitations of a type that share a token."""
+        if not token:
+            return []
+        return (
+            db.session.query(AffiliationInvitation)
+            .filter(
+                AffiliationInvitation.token == token,
+                AffiliationInvitation.type == invitation_type,
+                AffiliationInvitation.invitation_status_code == InvitationStatuses.PENDING.value,
+                AffiliationInvitation.is_deleted.isnot(True),
+            )
+            .options(joinedload(AffiliationInvitation.entity))
+            .order_by(AffiliationInvitation.id)
+            .all()
+        )
+
+    @classmethod
     def find_invitations_from_org(cls, org_id: int, status=None):
         """Find all affiliation invitations sent from a specific org filtered by status."""
         results = db.session.query(AffiliationInvitation).filter(AffiliationInvitation.from_org_id == int(org_id or -1))

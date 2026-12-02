@@ -31,6 +31,7 @@ from auth_api.models import AccountLoginOptions as AccountLoginOptionsModel
 from auth_api.models import AffiliationInvitation as AffiliationInvitationModel
 from auth_api.models import InvitationStatus as InvitationStatusModel
 from auth_api.models import Membership as MembershipModel
+from auth_api.models import db
 from auth_api.models.affiliation import Affiliation as AffiliationModel
 from auth_api.models.dataclass import (
     AffiliationInvitationData,
@@ -779,6 +780,20 @@ class AffiliationInvitation:
         return AffiliationInvitation(affiliation_invitation)
 
     @staticmethod
+    def _set_accepted(
+        invitation: AffiliationInvitationModel,
+        affiliation_id: int,
+        user: UserService,
+        accepted_status: InvitationStatusModel,
+        accepted_date: datetime,
+    ):
+        """Set the fields that mark an affiliation invitation as accepted."""
+        invitation.affiliation_id = affiliation_id
+        invitation.approver_id = user.identifier
+        invitation.accepted_date = accepted_date
+        invitation.invitation_status = accepted_status
+
+    @staticmethod
     @user_context
     def accept_affiliation_invitation(
         affiliation_invitation_id,
@@ -795,15 +810,7 @@ class AffiliationInvitation:
         org_id = AffiliationInvitation._validate_and_get_org_id(affiliation_invitation, user_from_context)
         # This was previously set to empty, because we didn't know their org id at the time.
         if affiliation_invitation.type == AffiliationInvitationType.UNAFFILIATED_EMAIL.value:
-            affiliation_invitation.from_org_id = org_id
-            if AffiliationModel.find_affiliations_by_entity_id(affiliation_invitation.entity_id):
-                raise BusinessException(Error.AFFILIATION_ALREADY_EXISTS, None)
-            AffiliationInvitationModel.query.filter(
-                AffiliationInvitationModel.entity_id == affiliation_invitation.entity_id,
-                AffiliationInvitationModel.type == AffiliationInvitationType.UNAFFILIATED_EMAIL.value,
-                AffiliationInvitationModel.invitation_status_code == InvitationStatus.PENDING.value,
-                AffiliationInvitationModel.id != affiliation_invitation.id,
-            ).update({AffiliationInvitationModel.invitation_status_code: InvitationStatus.EXPIRED.value})
+            return AffiliationInvitation._accept_unaffiliated_invitations(affiliation_invitation, org_id, user)
         entity_id = affiliation_invitation.entity_id
 
         if not (affiliation_model := AffiliationModel.find_affiliation_by_org_and_entity_ids(org_id, entity_id)):
@@ -820,11 +827,12 @@ class AffiliationInvitation:
                     entity_model, affiliation_invitation, recipient_email
                 )
 
-        affiliation_invitation.affiliation_id = affiliation_model.id
-        affiliation_invitation.approver_id = user.identifier
-        affiliation_invitation.accepted_date = datetime.now()
-        affiliation_invitation.invitation_status = InvitationStatusModel.get_status_by_code(
-            InvitationStatus.ACCEPTED.value
+        AffiliationInvitation._set_accepted(
+            affiliation_invitation,
+            affiliation_model.id,
+            user,
+            InvitationStatusModel.get_status_by_code(InvitationStatus.ACCEPTED.value),
+            datetime.now(),
         )
         affiliation_invitation.save()
 
@@ -834,6 +842,69 @@ class AffiliationInvitation:
             )
 
         current_app.logger.debug("<accept_affiliation_invitation")
+        return AffiliationInvitation(affiliation_invitation)
+
+    @staticmethod
+    def _accept_unaffiliated_invitations(
+        affiliation_invitation: AffiliationInvitationModel, org_id: int, user: UserService
+    ):
+        """Accept every pending UNAFFILIATED_EMAIL invitation sharing this invitation's token in one transaction."""
+        invitations = AffiliationInvitationModel.find_pending_invitations_by_token(
+            affiliation_invitation.token, AffiliationInvitationType.UNAFFILIATED_EMAIL.value
+        ) or [affiliation_invitation]
+        entity_ids = list(dict.fromkeys(invitation.entity_id for invitation in invitations))
+
+        if len(invitations) == 1 and AffiliationModel.find_affiliations_by_entity_id(entity_ids[0]):
+            raise BusinessException(Error.AFFILIATION_ALREADY_EXISTS, None)
+
+        affiliations = {
+            affiliation.entity_id: affiliation
+            for affiliation in AffiliationModel.query.filter(
+                AffiliationModel.org_id == org_id, AffiliationModel.entity_id.in_(entity_ids)
+            ).all()
+        }
+        new_entity_ids = [entity_id for entity_id in entity_ids if entity_id not in affiliations]
+        for entity_id in new_entity_ids:
+            affiliations[entity_id] = AffiliationModel(org_id=org_id, entity_id=entity_id, certified_by_name=None)
+            db.session.add(affiliations[entity_id])
+        db.session.flush()  # assigns ids to the new affiliations
+
+        accepted_status = InvitationStatusModel.get_status_by_code(InvitationStatus.ACCEPTED.value)
+        accepted_date = datetime.now()
+        for invitation in invitations:
+            # from_org_id was empty until now, because the accepting org wasn't known when the invitation was sent.
+            invitation.from_org_id = org_id
+            AffiliationInvitation._set_accepted(
+                invitation, affiliations[invitation.entity_id].id, user, accepted_status, accepted_date
+            )
+
+        AffiliationInvitationModel.query.filter(
+            AffiliationInvitationModel.entity_id.in_(entity_ids),
+            AffiliationInvitationModel.type == AffiliationInvitationType.UNAFFILIATED_EMAIL.value,
+            AffiliationInvitationModel.invitation_status_code == InvitationStatus.PENDING.value,
+            AffiliationInvitationModel.id.notin_([invitation.id for invitation in invitations]),
+        ).update(
+            {AffiliationInvitationModel.invitation_status_code: InvitationStatus.EXPIRED.value},
+            synchronize_session=False,
+        )
+        db.session.commit()
+
+        # Mapping and email only for businesses newly affiliated to this org.
+        newly_affiliated = [invitation for invitation in invitations if invitation.entity_id in new_entity_ids]
+        if newly_affiliated and flags.is_on("enable-entity-mapping", default=False) is True:
+            EntityMappingService.populate_entity_mappings_for_identifiers(
+                [invitation.entity.business_identifier for invitation in newly_affiliated]
+            )
+        if len(newly_affiliated) == 1 and (
+            recipient_email := AffiliationInvitation.get_affiliation_confirmation_recipients(
+                affiliation_invitation, user
+            )
+        ):
+            AffiliationService.send_affiliation_confirmation_email(
+                newly_affiliated[0].entity, newly_affiliated[0], recipient_email
+            )
+        # TODO(#35616): send one multiple-businesses confirmation email when len(newly_affiliated) > 1.
+
         return AffiliationInvitation(affiliation_invitation)
 
     @staticmethod
