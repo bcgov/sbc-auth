@@ -605,6 +605,15 @@ TEMPLATES = {
             "short_name_links_count": 1,
         },
     },
+    "online_banking_removed": {
+        "subject": "[BC Registries and Online Services] Your Payment Method has Changed to Credit Card",
+        "vars": {
+            "product_name": "Short Term Rental Registry",
+            "has_other_products": True,  # False for the single-product version
+            "product_settings_url": f"{ACCOUNT_URL}/settings/product-settings",
+            "payment_guide_url": os.getenv("PAYMENT_GUIDE_URL", ""),
+        },
+    },
 }
 
 
