@@ -173,7 +173,6 @@ def handle_online_banking_removed(message_type, email_msg):
         SubjectType.ONLINE_BANKING_REMOVED.value,
         logo_url=email_msg.get("logo_url"),
         product_name=product.description,
-        has_other_products=email_msg.get("hasOtherProducts", False) is True,
         product_settings_url=get_product_settings_url(org_id),
         payment_guide_url=current_app.config.get("PAYMENT_GUIDE_URL"),
     )

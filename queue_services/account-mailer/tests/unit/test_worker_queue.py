@@ -590,9 +590,8 @@ def test_payment_reminder_notification_email(app, session, client):
         )
 
 
-@pytest.mark.parametrize("has_other_products", [True, False])
-def test_online_banking_removed_email(app, session, client, has_other_products):
-    """Assert the email names the product, goes to the admins, and has the whole-account line only if asked."""
+def test_online_banking_removed_email(app, session, client):
+    """Assert the email names the product, goes to the admins, and links the product settings page."""
     user = factory_user_model_with_contact()
     org = factory_org_model()
     factory_membership_model(user.id, org.id)
@@ -606,7 +605,6 @@ def test_online_banking_removed_email(app, session, client, has_other_products):
                 "accountId": org.id,
                 "accountName": org.name,
                 "productCode": "STRR",
-                "hasOtherProducts": has_other_products,
             },
         )
 
@@ -618,7 +616,6 @@ def test_online_banking_removed_email(app, session, client, has_other_products):
         assert str(org.id) in body
         assert "The Short Term Rental Registry is no longer accepting online banking payments." in body
         assert f"/account/{org.id}/settings/product-settings" in body
-        assert ("other BC Registries products" in body) is has_other_products
 
 
 @pytest.mark.parametrize("mail_details_extra", [{}, {"productCode": "NOT_A_PRODUCT"}])
