@@ -1,6 +1,7 @@
-import { LDFlags, Role } from '@/util/constants'
+import { LDFlags, Permission, Role } from '@/util/constants'
 import { Wrapper, createLocalVue, mount } from '@vue/test-utils'
 import { useCodesStore, useOrgStore, useStaffStore, useTaskStore, useUserStore } from '@/stores'
+import AllProductsLauncher from '@/components/auth/staff/AllProductsLauncher.vue'
 import { BaseVExpansionPanel } from '@/components'
 import ConfigHelper from '@/util/config-helper'
 import ContinuationApplications from '@/components/auth/staff/continuation-application/ContinuationApplications.vue'
@@ -59,7 +60,8 @@ describe('StaffDashboardView tests', () => {
       messages: {
         en: {
           viewAllProductsLauncherTitle: 'View All Products',
-          viewAllProductsLauncherText: 'Click here to view all products'
+          viewAllProductsLauncherText: 'Open your product dashboard to access all the products selected for your account.',
+          viewAllProductsLauncherBtn: 'View All Products'
         }
       }
     })
@@ -131,5 +133,27 @@ describe('StaffDashboardView tests', () => {
     useUserStore().currentUser = { roles: [Role.FasSearch] } as any
     wrapper = mountWithFlags(true)
     expect(payInsightsTile().props('tileConfig').showTile).toBe(false)
+  })
+
+  const allProductsCol = () => wrapper.findComponent(AllProductsLauncher).element.parentElement.classList
+
+  it('shows the all products launcher half width beside business search when launch tiles are hidden', async () => {
+    useOrgStore().permissions = [Permission.VIEW_ALL_PRODUCTS_LAUNCHER]
+    await Vue.nextTick()
+    expect(allProductsCol()).toContain('col-6')
+    expect(allProductsCol()).toContain('pl-2')
+  })
+
+  it('shows the all products launcher full width on its own row when launch tiles are shown', async () => {
+    useOrgStore().permissions = [Permission.VIEW_ALL_PRODUCTS_LAUNCHER, Permission.VIEW_LAUNCH_TITLES]
+    await Vue.nextTick()
+    expect(allProductsCol()).toContain('col-12')
+    expect(allProductsCol()).toContain('mt-4')
+  })
+
+  it('hides the all products launcher without the permission', async () => {
+    useOrgStore().permissions = [Permission.VIEW_LAUNCH_TITLES]
+    await Vue.nextTick()
+    expect(wrapper.findComponent(AllProductsLauncher).exists()).toBe(false)
   })
 })
