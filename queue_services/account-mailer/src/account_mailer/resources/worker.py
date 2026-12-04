@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from http import HTTPStatus
 
+from auth_api.models import ProductCode as ProductCodeModel
 from auth_api.models import db
 from auth_api.models.pubsub_message_processing import PubSubMessageProcessing
 from auth_api.services.gcp_queue import queue
@@ -31,6 +32,7 @@ from account_mailer.auth_utils import (
     get_dashboard_url,
     get_login_url,
     get_member_emails,
+    get_product_settings_url,
     get_transaction_url,
     get_vendor_connections_url,
 )
@@ -67,6 +69,7 @@ def worker():
         handle_drawdown_request(message_type, email_msg)
         handle_pad_account_create(message_type, email_msg)
         handle_eft_available_notification(message_type, email_msg)
+        handle_online_banking_removed(message_type, email_msg)
         handle_nsf_lock_unlock_account(message_type, email_msg)
         handle_account_confirmation_period_over(message_type, email_msg)
         handle_team_actions(message_type, email_msg)
@@ -143,6 +146,35 @@ def handle_eft_available_notification(message_type, email_msg):
         subject,
         logo_url=logo_url,
         context_url=context_url,
+    )
+    process_email(email_dict)
+
+
+def handle_online_banking_removed(message_type, email_msg):
+    """Tell the account admins a product no longer takes online banking and the account is now on credit card."""
+    if message_type != QueueMessageTypes.ONLINE_BANKING_REMOVED.value:
+        return
+    org_id = email_msg.get("accountId")
+    product_code = email_msg.get("productCode")
+    product = ProductCodeModel.find_by_code(product_code) if isinstance(product_code, str) else None
+    if not product:
+        current_app.logger.error(
+            "Online banking removal email skipped, unknown productCode %s for org %s", product_code, org_id
+        )
+        return
+    admin_emails = get_member_emails(org_id, (ADMIN,))
+    if not admin_emails:
+        current_app.logger.warning("Online banking removal email skipped, no admin emails for org %s", org_id)
+        return
+    email_dict = common_mailer.process(
+        org_id,
+        admin_emails,
+        TemplateType.ONLINE_BANKING_REMOVED_TEMPLATE_NAME.value,
+        SubjectType.ONLINE_BANKING_REMOVED.value,
+        logo_url=email_msg.get("logo_url"),
+        product_name=product.description,
+        product_settings_url=get_product_settings_url(org_id),
+        payment_guide_url=current_app.config.get("PAYMENT_GUIDE_URL"),
     )
     process_email(email_dict)
 
@@ -653,6 +685,7 @@ def handle_other_messages(message_type, email_msg):
         QueueMessageTypes.AFFILIATION_CONFIRMATION_EMAIL.value,
         QueueMessageTypes.EXPRESS_CHECKOUT_PAYMENT_REMINDER.value,
         QueueMessageTypes.PAYMENT_RECEIPT.value,
+        QueueMessageTypes.ONLINE_BANKING_REMOVED.value,
     ]:
         return
 

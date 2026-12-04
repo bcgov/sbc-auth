@@ -590,6 +590,65 @@ def test_payment_reminder_notification_email(app, session, client):
         )
 
 
+def test_online_banking_removed_email(app, session, client):
+    """Assert the email names the product, goes to the admins, and links the product settings page."""
+    user = factory_user_model_with_contact()
+    org = factory_org_model()
+    factory_membership_model(user.id, org.id)
+    admin_email = user.contacts[0].contact.email
+
+    with patch.object(notification_service, "send_email", return_value=None) as mock_send:
+        helper_add_event_to_queue(
+            client,
+            message_type=QueueMessageTypes.ONLINE_BANKING_REMOVED.value,
+            mail_details={
+                "accountId": org.id,
+                "accountName": org.name,
+                "productCode": "STRR",
+            },
+        )
+
+        mock_send.assert_called_once()
+        email = mock_send.call_args.args[0]
+        assert email.get("recipients") == admin_email
+        assert email.get("content").get("subject") == SubjectType.ONLINE_BANKING_REMOVED.value
+        body = email.get("content").get("body")
+        assert str(org.id) in body
+        assert "The Short Term Rental Registry is no longer accepting online banking payments." in body
+        assert f"/account/{org.id}/settings/product-settings" in body
+
+
+@pytest.mark.parametrize("mail_details_extra", [{}, {"productCode": "NOT_A_PRODUCT"}])
+def test_online_banking_removed_email_skipped_without_known_product(app, session, client, mail_details_extra):
+    """Assert nothing is sent when the product code is missing or unknown."""
+    user = factory_user_model_with_contact()
+    org = factory_org_model()
+    factory_membership_model(user.id, org.id)
+
+    with patch.object(notification_service, "send_email", return_value=None) as mock_send:
+        helper_add_event_to_queue(
+            client,
+            message_type=QueueMessageTypes.ONLINE_BANKING_REMOVED.value,
+            mail_details={"accountId": org.id, "accountName": org.name, **mail_details_extra},
+        )
+
+        mock_send.assert_not_called()
+
+
+def test_online_banking_removed_email_skipped_without_admins(app, session, client):
+    """Assert nothing is sent when the org has no admin emails."""
+    org = factory_org_model()
+
+    with patch.object(notification_service, "send_email", return_value=None) as mock_send:
+        helper_add_event_to_queue(
+            client,
+            message_type=QueueMessageTypes.ONLINE_BANKING_REMOVED.value,
+            mail_details={"accountId": org.id, "accountName": org.name, "productCode": "STRR"},
+        )
+
+        mock_send.assert_not_called()
+
+
 def test_payment_due_notification_email(app, session, client):
     """Assert that payment due notification events can be retrieved and decoded from the Queue."""
     user = factory_user_model_with_contact()

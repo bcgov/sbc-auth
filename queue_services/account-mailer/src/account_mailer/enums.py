@@ -92,6 +92,7 @@ class SubjectType(Enum):
     PAYMENT_REMINDER_NOTIFICATION = "Your BC Registries payment reminder"
     PAYMENT_DUE_NOTIFICATION = "Your BC Registries payment is due"
     EFT_AVAILABLE_NOTIFICATION = "New Payment Method Available"
+    ONLINE_BANKING_REMOVED = "[BC Registries and Online Services] Your Payment Method has Changed to Credit Card"
     AFFILIATION_INVITATION_UNAFFILIATED_EMAIL = (
         "[BC Registries and Online Services] Manage Your Business on BC Registries"
     )
@@ -183,6 +184,7 @@ class TemplateType(Enum):
     PAYMENT_REMINDER_NOTIFICATION_TEMPLATE_NAME = "payment_reminder_notification"
     PAYMENT_DUE_NOTIFICATION_TEMPLATE_NAME = "payment_due_notification"
     EFT_AVAILABLE_NOTIFICATION_TEMPLATE_NAME = "eft_available_notification"
+    ONLINE_BANKING_REMOVED_TEMPLATE_NAME = "online_banking_removed"
     AFFILIATION_INVITATION_UNAFFILIATED_EMAIL_TEMPLATE_NAME = "affiliation_invitation_unaffiliated_email"
     AFFILIATION_INVITATION_UNAFFILIATED_EMAIL_REMINDER_TEMPLATE_NAME = (
         "affiliation_invitation_unaffiliated_reminder_email"
