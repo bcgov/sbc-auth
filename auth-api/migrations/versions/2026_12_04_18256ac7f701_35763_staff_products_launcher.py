@@ -17,7 +17,11 @@ depends_on = None
 
 def upgrade():
     op.execute("""INSERT INTO permissions (membership_type_code, actions) VALUES ('STAFF', 'view_all_products_launcher');""")
+    op.execute("""INSERT INTO permissions (membership_type_code, actions) VALUES ('MAXIMUS_STAFF', 'view_all_products_launcher');""")
+    op.execute("""INSERT INTO permissions (membership_type_code, actions) VALUES ('CC_STAFF', 'view_all_products_launcher');""")
 
 
 def downgrade():
     op.execute("delete from permissions where membership_type_code = 'STAFF' and actions = 'view_all_products_launcher'")
+    op.execute("delete from permissions where membership_type_code = 'MAXIMUS_STAFF' and actions = 'view_all_products_launcher'")
+    op.execute("delete from permissions where membership_type_code = 'CC_STAFF' and actions = 'view_all_products_launcher'")
