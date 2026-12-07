@@ -4,7 +4,7 @@
 - ix_affiliation_invitations_recipient_email_status: send looks up pending invitations per recipient email.
 
 Revision ID: 5a5049174c2f
-Revises: c4e8f1a2b9d6
+Revises: 18256ac7f701
 Create Date: 2026-11-30 09:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "5a5049174c2f"
-down_revision = "c4e8f1a2b9d6"
+down_revision = "18256ac7f701"
 branch_labels = None
 depends_on = None
 
