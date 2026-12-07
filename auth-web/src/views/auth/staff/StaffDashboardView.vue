@@ -14,7 +14,6 @@
       no-gutters
     >
       <v-col
-        v-can:VIEW_LAUNCH_TITLES.hide
         class="pr-2"
         cols="6"
       >
@@ -136,8 +135,8 @@
       </v-col>
       <v-col
         v-if="canViewAllProductsLauncher"
-        class="pr-2"
-        cols="6"
+        :class="canViewLaunchTiles ? 'mt-4' : 'pl-2'"
+        :cols="canViewLaunchTiles ? 12 : 6"
       >
         <AllProductsLauncher />
       </v-col>
@@ -421,6 +420,9 @@ export default defineComponent({
         currentUser.value?.roles?.includes(Role.Staff)),
       canViewAllProductsLauncher: computed((): boolean =>
         orgStore.permissions.includes(Permission.VIEW_ALL_PRODUCTS_LAUNCHER) || false
+      ),
+      canViewLaunchTiles: computed((): boolean =>
+        orgStore.permissions.includes(Permission.VIEW_LAUNCH_TITLES) || false
       )
     }) as unknown) as StaffDashboardViewI
 

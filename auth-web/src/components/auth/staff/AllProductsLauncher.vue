@@ -7,23 +7,26 @@
       align="center"
       no-gutters
     >
-      <v-col cols="auto">
-        <img
-          alt="product"
-          class="product-img"
-          :src="getImgUrl(img)"
-        >
-      </v-col>
       <v-col
-        class="product-info"
-        align-self="baseline"
+        class="product-icon"
+        cols="auto"
+        align-self="start"
       >
+        <v-icon
+          class="product-icon__list-border"
+          color="primary"
+          size="22"
+        >
+          mdi-format-list-bulleted
+        </v-icon>
+      </v-col>
+      <v-col class="product-info">
         <h2>{{ title }}</h2>
-        <p class="mt-5 mb-0">
+        <p class="mt-3 mb-6">
           {{ text }}
         </p>
         <v-btn class="primary product-info__btn px-5">
-          Open
+          {{ btnText }}
           <v-icon>mdi-chevron-right</v-icon>
         </v-btn>
       </v-col>
@@ -41,21 +44,16 @@ export default defineComponent({
     const { t } = useI18n()
 
     const state = reactive({
-      img: 'AssetsRegistries_dashboard.jpg',
       title: t('viewAllProductsLauncherTitle').toString(),
-      text: t('viewAllProductsLauncherText').toString()
+      text: t('viewAllProductsLauncherText').toString(),
+      btnText: t('viewAllProductsLauncherBtn').toString()
     })
 
-    const businessURL = computed(() => ConfigHelper.getBcrosDashboardURL())
-
-    function getImgUrl (imgName: string) {
-      return new URL(`/src/assets/img/${imgName}`, import.meta.url).href
-    }
+    const businessURL = computed(() => `${ConfigHelper.getBcrosDashboardURL()}?useAccountView=true`)
 
     return {
       ...toRefs(state),
-      businessURL,
-      getImgUrl
+      businessURL
     }
   }
 })
@@ -77,15 +75,26 @@ h2 {
   &:hover {
     border-left: 3px solid $app-blue !important;
   }
+
+  > .row {
+    height: 100%;
+  }
 }
-.product-img {
-  height: 196px;
-  width: 230px;
+.product-icon {
+  padding-right: 30px !important;
+
+  &__list-border {
+    border: 3px solid var(--v-primary-base);
+    border-radius: 3px;
+    padding: 2px;
+    -webkit-text-stroke: 0.75px var(--v-primary-base);
+  }
 }
 .product-info {
-  height: 196px;
-  padding-left: 15px !important;
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: 100%;
 
   p {
     color: $gray7;
@@ -97,8 +106,7 @@ h2 {
     height: 40px !important;
     text-transform: none;
     pointer-events: none;
-    position: absolute;
-    bottom: 0;
+    margin-top: auto;
   }
 }
 </style>
