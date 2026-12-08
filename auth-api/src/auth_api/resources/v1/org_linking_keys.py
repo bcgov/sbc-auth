@@ -142,3 +142,20 @@ def bind_linking_key(**kwargs):
         return {"message": "Linking key not found or is not in a bindable state."}, HTTPStatus.NOT_FOUND
 
     return AccountLinkingKeySchema(exclude=["linking_key"]).dump(record), HTTPStatus.OK
+
+
+@bp.route("/linking-keys/validate", methods=["GET", "OPTIONS"])
+@cross_origin(origins="*", methods=["GET"])
+@_jwt.has_one_of_roles([Role.ACCOUNT_HOLDER.value])
+@user_context
+def validate_linking_key(**kwargs):
+    """Return the ACTIVE linking key details if it is bound to the calling vendor account."""
+    user: UserContext = kwargs["user_context"]
+    if not user.linking_key or not user.account_id_claim:
+        return {"message": "Account-Linking-Key header and Account-Id claim are required."}, HTTPStatus.BAD_REQUEST
+
+    record = AccountLinkingKeyService.validate(user.linking_key, int(user.account_id_claim))
+    if not record:
+        return {"message": "Invalid or unauthorized linking key."}, HTTPStatus.FORBIDDEN
+
+    return AccountLinkingKeySchema(exclude=["linking_key"]).dump(record), HTTPStatus.OK

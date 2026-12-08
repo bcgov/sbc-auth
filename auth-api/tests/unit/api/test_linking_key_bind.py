@@ -17,6 +17,8 @@ import copy
 import json
 from http import HTTPStatus
 
+import pytest
+
 from auth_api.utils.enums import LinkingKeyStatus
 from tests.utilities.factory_scenarios import TestJwtClaims
 from tests.utilities.factory_utils import (
@@ -152,5 +154,78 @@ def test_bind_with_account_id_header_only_returns_400(client, jwt, session):  # 
         content_type="application/json",
         data=json.dumps({"linkingKey": pending_key.linking_key}),
     )
+
+    assert rv.status_code == HTTPStatus.BAD_REQUEST
+
+
+def test_validate_active_key_returns_linked_account(client, jwt, session):
+    """Assert that the bound vendor gets the source account for an ACTIVE key."""
+    lawfirm = factory_org_model()
+    vendor = factory_org_model()
+    active_key = factory_linking_key_model(
+        account_id=lawfirm.id, vendor_account_id=vendor.id, status=LinkingKeyStatus.ACTIVE.value
+    )
+    headers = _vendor_headers(jwt, vendor.id)
+    headers["Account-Linking-Key"] = active_key.linking_key
+
+    rv = client.get("/api/v1/linking-keys/validate", headers=headers)
+
+    assert rv.status_code == HTTPStatus.OK
+    assert rv.json.get("accountId") == lawfirm.id
+    assert rv.json.get("vendorAccountId") == vendor.id
+    assert "linkingKey" not in rv.json
+
+
+@pytest.mark.parametrize(
+    "status", [LinkingKeyStatus.PENDING.value, LinkingKeyStatus.REVOKED.value, LinkingKeyStatus.EXPIRED.value]
+)
+def test_validate_inactive_key_returns_403(client, jwt, session, status):
+    """Assert that a key that is not ACTIVE returns 403."""
+    lawfirm = factory_org_model()
+    vendor = factory_org_model()
+    key = factory_linking_key_model(account_id=lawfirm.id, vendor_account_id=vendor.id, status=status)
+    headers = _vendor_headers(jwt, vendor.id)
+    headers["Account-Linking-Key"] = key.linking_key
+
+    rv = client.get("/api/v1/linking-keys/validate", headers=headers)
+
+    assert rv.status_code == HTTPStatus.FORBIDDEN
+
+
+def test_validate_key_for_other_vendor_returns_403(client, jwt, session):
+    """Assert that an ACTIVE key bound to a different vendor returns 403."""
+    lawfirm = factory_org_model()
+    vendor = factory_org_model()
+    other_vendor = factory_org_model()
+    key = factory_linking_key_model(
+        account_id=lawfirm.id, vendor_account_id=other_vendor.id, status=LinkingKeyStatus.ACTIVE.value
+    )
+    headers = _vendor_headers(jwt, vendor.id)
+    headers["Account-Linking-Key"] = key.linking_key
+
+    rv = client.get("/api/v1/linking-keys/validate", headers=headers)
+
+    assert rv.status_code == HTTPStatus.FORBIDDEN
+
+
+def test_validate_without_linking_key_header_returns_400(client, jwt, session):
+    """Assert that a call without the Account-Linking-Key header returns 400."""
+    vendor = factory_org_model()
+
+    rv = client.get("/api/v1/linking-keys/validate", headers=_vendor_headers(jwt, vendor.id))
+
+    assert rv.status_code == HTTPStatus.BAD_REQUEST
+
+
+def test_validate_with_account_id_header_only_returns_400(client, jwt, session):
+    """Assert that the Account-Id header is not accepted in place of the token claim."""
+    lawfirm = factory_org_model()
+    vendor = factory_org_model()
+    active_key = factory_linking_key_model(account_id=lawfirm.id, vendor_account_id=vendor.id)
+    headers = factory_auth_header(jwt=jwt, claims=TestJwtClaims.public_account_holder_user.value)
+    headers["Account-Id"] = str(vendor.id)
+    headers["Account-Linking-Key"] = active_key.linking_key
+
+    rv = client.get("/api/v1/linking-keys/validate", headers=headers)
 
     assert rv.status_code == HTTPStatus.BAD_REQUEST
