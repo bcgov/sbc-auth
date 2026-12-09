@@ -340,22 +340,24 @@ export default defineComponent({
           align: 'left',
           sortable: false,
           value: 'createdBy',
-          class: 'bold-header'
+          class: 'bold-header',
+          width: '20%'
         },
         {
           text: 'Created Date',
           align: 'left',
           sortable: false,
           value: 'createdDate',
-          class: 'bold-header'
+          class: 'bold-header',
+          cellClass: 'text-no-wrap'
         },
         {
           text: 'Action',
-          align: 'left',
+          align: 'right',
           sortable: false,
           value: 'action',
           class: 'bold-header',
-          width: '150px'
+          width: '200px'
         }
       ]
       // filter out action column for users that are not allowed to manage urls
@@ -594,6 +596,7 @@ export default defineComponent({
 
 .url-actions {
   display: flex;
+  justify-content: flex-end;
 
   .remove-url-btn {
     min-width: 5rem !important;
