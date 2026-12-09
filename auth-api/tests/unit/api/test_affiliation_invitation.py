@@ -26,6 +26,7 @@ import pytest
 from freezegun import freeze_time
 
 from auth_api.exceptions.errors import Error
+from auth_api.models import Affiliation as AffiliationModel
 from auth_api.models import AffiliationInvitation as AffiliationInvitationModel
 from auth_api.schemas import utils as schema_utils
 from auth_api.services import AffiliationInvitation as AffiliationInvitationService
@@ -1438,3 +1439,133 @@ def test_send_after_accept_raises_affiliation_exists(
     assert rv_accept_2.status_code == HTTPStatus.BAD_REQUEST
     result = json.loads(rv_accept_2.data)
     assert result["code"] == Error.EXPIRED_AFFILIATION_INVITATION.name
+
+
+def _send_shared_token_invitations(client, jwt, business_identifiers):
+    """Send one unaffiliated invitation per business, then point them all at the first invitation's token.
+
+    Until #35611 issues shared tokens, this simulates what a multi-business invitation email will contain.
+    """
+    system_headers = factory_auth_header(jwt=jwt, claims=TestJwtClaims.system_role)
+    invitations = []
+    for business_identifier in business_identifiers:
+        setup_entity_with_contact(
+            client, jwt, {**TestEntityInfo.entity_lear_mock, "businessIdentifier": business_identifier}
+        )
+        rv = client.post(
+            f"/api/v1/affiliationInvitations/unaffiliated/{business_identifier}",
+            headers=system_headers,
+            content_type="application/json",
+        )
+        assert rv.status_code == HTTPStatus.CREATED
+        entity = EntityService.find_by_business_identifier(business_identifier, skip_auth=True)
+        invitations.append(AffiliationInvitationModel.find_invitations_by_entity(entity.identifier)[0])
+
+    primary = invitations[0]
+    for invitation in invitations[1:]:
+        invitation.token = primary.token
+        invitation.save()
+    return primary, invitations
+
+
+def _create_bcsc_org(client, jwt, org_info=TestOrgInfo.org1):
+    """Create a BCSC user and an org, returning the org id and headers to accept invitations into it."""
+    user_claims = {**TestJwtClaims.public_user_role, "loginSource": "BCSC"}
+    user_headers = factory_auth_header(jwt=jwt, claims=user_claims)
+    client.post("/api/v1/users", headers=user_headers, content_type="application/json")
+    rv_org = client.post(
+        "/api/v1/orgs", data=json.dumps(org_info), headers=user_headers, content_type="application/json"
+    )
+    org_id = json.loads(rv_org.data)["id"]
+    return org_id, {**factory_auth_header(jwt=jwt, claims=user_claims), "Account-Id": str(org_id)}
+
+
+def _accept(client, invitation, headers):
+    return client.put(
+        f"/api/v1/affiliationInvitations/{invitation.id}/token/{invitation.token}",
+        headers=headers,
+        content_type="application/json",
+    )
+
+
+def _org_ids_for_entity(entity_id):
+    return {affiliation.org_id for affiliation in AffiliationModel.find_affiliations_by_entity_id(entity_id)}
+
+
+def test_accept_shared_token_affiliates_all_businesses(
+    client, jwt, session, keycloak_mock, business_mock, entity_mapping_mock, mock_service_account_token
+):
+    """Assert one accept affiliates every business sharing the token, with one mapping sync."""
+    identifiers = ["CP0002201", "CP0002202", "CP0002203"]
+    primary, invitations = _send_shared_token_invitations(client, jwt, identifiers)
+    org_id, accept_headers = _create_bcsc_org(client, jwt)
+
+    with (
+        patch("auth_api.services.affiliation_invitation.flags.is_on", return_value=True),
+        patch(
+            "auth_api.services.affiliation_invitation.EntityMappingService.populate_entity_mappings_for_identifiers"
+        ) as mock_mapping,
+    ):
+        rv = _accept(client, primary, accept_headers)
+
+    assert rv.status_code == HTTPStatus.OK
+    for invitation in invitations:
+        refreshed = AffiliationInvitationModel.find_invitation_by_id(invitation.id)
+        assert refreshed.invitation_status_code == InvitationStatus.ACCEPTED.value
+        assert refreshed.from_org_id == org_id
+        assert refreshed.affiliation.org_id == org_id
+    mock_mapping.assert_called_once()
+    assert sorted(mock_mapping.call_args.args[0]) == identifiers
+
+
+def test_accept_single_token_when_business_affiliated_to_another_account(
+    client, jwt, session, keycloak_mock, business_mock, entity_mapping_mock, mock_service_account_token
+):
+    """Assert single-business tokens keep the original blocker: an affiliated business can't be accepted."""
+    primary, _ = _send_shared_token_invitations(client, jwt, ["CP0002231"])
+    other_org_id, _ = _create_bcsc_org(client, jwt, TestOrgInfo.org2)
+    AffiliationModel(org_id=other_org_id, entity_id=primary.entity_id).save()
+    _, accept_headers = _create_bcsc_org(client, jwt, TestOrgInfo.org3)
+
+    rv = _accept(client, primary, accept_headers)
+
+    assert rv.status_code == HTTPStatus.CONFLICT
+    assert json.loads(rv.data)["code"] == Error.AFFILIATION_ALREADY_EXISTS.name
+    assert _org_ids_for_entity(primary.entity_id) == {other_org_id}
+
+
+def test_accept_shared_token_affiliates_business_already_on_another_account(
+    client, jwt, session, keycloak_mock, business_mock, entity_mapping_mock, mock_service_account_token
+):
+    """Assert one affiliated business doesn't block a multi-business token: it is affiliated to this account too."""
+    primary, invitations = _send_shared_token_invitations(client, jwt, ["CP0002232", "CP0002233"])
+    already_affiliated = invitations[1]
+    other_org_id, _ = _create_bcsc_org(client, jwt, TestOrgInfo.org2)
+    AffiliationModel(org_id=other_org_id, entity_id=already_affiliated.entity_id).save()
+    org_id, accept_headers = _create_bcsc_org(client, jwt, TestOrgInfo.org3)
+
+    rv = _accept(client, primary, accept_headers)
+
+    assert rv.status_code == HTTPStatus.OK
+    assert _org_ids_for_entity(already_affiliated.entity_id) == {other_org_id, org_id}
+    assert _org_ids_for_entity(primary.entity_id) == {org_id}
+
+
+def test_accept_shared_token_reuses_affiliation_on_same_account(
+    client, jwt, session, keycloak_mock, business_mock, entity_mapping_mock, mock_service_account_token
+):
+    """Assert a business already on the accepting account is accepted without a duplicate affiliation."""
+    primary, invitations = _send_shared_token_invitations(client, jwt, ["CP0002234", "CP0002235"])
+    already_affiliated = invitations[1]
+    org_id, accept_headers = _create_bcsc_org(client, jwt)
+    existing = AffiliationModel(org_id=org_id, entity_id=already_affiliated.entity_id)
+    existing.save()
+
+    rv = _accept(client, primary, accept_headers)
+
+    assert rv.status_code == HTTPStatus.OK
+    affiliations = AffiliationModel.find_affiliations_by_entity_id(already_affiliated.entity_id)
+    assert [affiliation.id for affiliation in affiliations] == [existing.id]
+    refreshed = AffiliationInvitationModel.find_invitation_by_id(already_affiliated.id)
+    assert refreshed.invitation_status_code == InvitationStatus.ACCEPTED.value
+    assert refreshed.affiliation_id == existing.id
