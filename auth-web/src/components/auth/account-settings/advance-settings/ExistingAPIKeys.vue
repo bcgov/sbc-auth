@@ -564,28 +564,33 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
       align: 'left',
       sortable: false,
       value: 'apiKeyName',
-      class: 'bold-header'
+      class: 'bold-header',
+      width: '20%'
     },
     {
       text: 'Key',
       align: 'left',
       sortable: false,
       value: 'apiKey',
-      class: 'bold-header'
+      class: 'bold-header',
+      width: '20%'
     },
     {
       text: 'Status',
       align: 'left',
       sortable: false,
       value: 'keyStatus',
-      class: 'bold-header'
+      class: 'bold-header',
+      width: '20%'
     },
     {
       text: 'Created Date',
       align: 'left',
       sortable: false,
       value: 'keyCreatedDate',
-      class: 'bold-header'
+      class: 'bold-header',
+      // keep the date on one line
+      cellClass: 'text-no-wrap'
     },
     {
       text: 'Actions',
@@ -593,7 +598,7 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
       sortable: false,
       value: 'action',
       class: 'bold-header',
-      width: '150px'
+      width: '200px'
     }
   ]
 
