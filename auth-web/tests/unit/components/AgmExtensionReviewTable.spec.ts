@@ -160,6 +160,30 @@ describe('AgmExtensionReviewTable.vue', () => {
     expect(lastSearchParams()).toMatchObject({ sortBy: 'contactEmail', sortDesc: true })
   })
 
+  it('sorts from the keyboard on the sortable columns only', async () => {
+    wrapper = mountTable()
+    await settle()
+    const headers = wrapper.findAll('.header-row-1 th')
+
+    // Date Submitted, Contact Email and Status can take focus; the others cannot
+    const focusable = headers.wrappers.map(th => th.attributes('tabindex'))
+    expect(focusable).toEqual(['0', undefined, undefined, '0', '0', undefined])
+
+    // Business Name
+    await headers.at(1).trigger('keyup.enter')
+    await settle()
+    expect(searchReviews).toHaveBeenCalledTimes(1)
+
+    // Status
+    await headers.at(4).trigger('keyup.enter')
+    await settle()
+    expect(lastSearchParams()).toMatchObject({ sortBy: 'status', sortDesc: false })
+
+    await headers.at(4).trigger('keyup.enter')
+    await settle()
+    expect(lastSearchParams()).toMatchObject({ sortBy: 'status', sortDesc: true })
+  })
+
   it('sends the filter values typed in the search boxes', async () => {
     wrapper = mountTable()
     await settle()

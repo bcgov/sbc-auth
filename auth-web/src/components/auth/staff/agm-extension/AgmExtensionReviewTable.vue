@@ -79,7 +79,9 @@
                         'identifier-column': header.value === 'businessIdentifier'
                       }"
                       :style="reviewParams.sortBy === header.value ? 'color: black' : ''"
+                      :tabindex="isSortable(header.value) ? 0 : null"
                       @click="isSortable(header.value) ? changeSort(header.value) : null"
+                      @keyup.enter="isSortable(header.value) ? changeSort(header.value) : null"
                     >
                       {{ header.text }}
                       <v-icon
@@ -277,6 +279,10 @@ import debounce from '@/util/debounce'
 import moment from 'moment'
 import { useI18n } from 'vue-i18n-composable'
 
+function getIndexedTag (tag: string, index: number): string {
+  return `${tag}-${index}`
+}
+
 export default defineComponent({
   name: 'AgmExtensionReviewTable',
   components: { DatePicker },
@@ -285,7 +291,7 @@ export default defineComponent({
     const { t } = useI18n()
 
     // columns the reviews API can sort by
-    const sortableColumns = ['submissionDate', 'contactEmail', 'status']
+    const sortableColumns = new Set(['submissionDate', 'contactEmail', 'status'])
 
     const state = reactive({
       reviews: [] as Array<ContinuationReviewIF>,
@@ -354,18 +360,14 @@ export default defineComponent({
       state.reviewParams.endDate = val.endDate
     }
 
-    const fullDateRange = (startDate, endDate) => {
+    const formatDateRange = (startDate: string, endDate: string, dateFormat: string): string => {
       if (startDate && endDate) {
-        return `${moment(startDate).format('MMMM D, YYYY')} - ${moment(endDate).format('MMMM D, YYYY')}`
+        return `${moment(startDate).format(dateFormat)} - ${moment(endDate).format(dateFormat)}`
       }
       return ''
     }
-    const truncatedDateRange = (startDate, endDate) => {
-      if (startDate && endDate) {
-        return `${moment(startDate).format('MMM D')} - ${moment(endDate).format('MMM D')}`
-      }
-      return ''
-    }
+    const fullDateRange = (startDate: string, endDate: string) => formatDateRange(startDate, endDate, 'MMMM D, YYYY')
+    const truncatedDateRange = (startDate: string, endDate: string) => formatDateRange(startDate, endDate, 'MMM D')
 
     function restoreCachedSearch () {
       state.tableDataOptions = { ...DEFAULT_DATA_OPTIONS }
@@ -387,11 +389,11 @@ export default defineComponent({
         page: 1
       }
       ConfigHelper.addToSession(SessionStorageKeys.AgmExtensionReviewSearchFilter, JSON.stringify(value))
-      debouncedReviewSearch()
+      void debouncedReviewSearch()
     }, { deep: true })
 
     watch(() => state.tableDataOptions, function (val) {
-      debouncedReviewSearch(val?.page, val?.itemsPerPage)
+      void debouncedReviewSearch(val?.page, val?.itemsPerPage)
     }, { deep: true })
 
     function getButtonLabel (status: string) {
@@ -420,10 +422,6 @@ export default defineComponent({
         ...state.reviewParams,
         [param]: ''
       }
-    }
-
-    function getIndexedTag (tag: string, index: number): string {
-      return `${tag}-${index}`
     }
 
     function updateItemsPerPage (options: DataOptions): void {
@@ -462,7 +460,7 @@ export default defineComponent({
     }
 
     function isSortable (column: string): boolean {
-      return sortableColumns.includes(column)
+      return sortableColumns.has(column)
     }
 
     function changeSort (column: string) {
