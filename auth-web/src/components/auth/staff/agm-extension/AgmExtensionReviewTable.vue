@@ -239,16 +239,30 @@
               <!-- Item Actions -->
               <template #[`item.action`]="{ item }">
                 <div class="actions text-right">
-                  <span class="open-action">
-                    <v-btn
-                      color="primary"
-                      class="open-action-btn"
-                      :data-test="getIndexedTag('view-agm-extension-button', item.id)"
-                      @click="view(item)"
-                    >
-                      {{ getButtonLabel(item.status) }}
-                    </v-btn>
-                  </span>
+                  <v-tooltip
+                    bottom
+                    :disabled="!!item.reviewLink"
+                  >
+                    <template #activator="{ on, attrs }">
+                      <!-- a disabled button has no hover, so the tooltip sits on the wrapper -->
+                      <span
+                        v-bind="attrs"
+                        class="open-action d-inline-block"
+                        v-on="on"
+                      >
+                        <v-btn
+                          color="primary"
+                          class="open-action-btn"
+                          :data-test="getIndexedTag('view-agm-extension-button', item.id)"
+                          :disabled="!item.reviewLink"
+                          @click="view(item)"
+                        >
+                          {{ getButtonLabel(item.status) }}
+                        </v-btn>
+                      </span>
+                    </template>
+                    <span>Review page not available yet</span>
+                  </v-tooltip>
                 </div>
               </template>
             </v-data-table>
@@ -286,8 +300,7 @@ function getIndexedTag (tag: string, index: number): string {
 export default defineComponent({
   name: 'AgmExtensionReviewTable',
   components: { DatePicker },
-  emits: ['view-review'],
-  setup (_, { emit }) {
+  setup () {
     const { t } = useI18n()
 
     // columns the reviews API can sort by
@@ -401,7 +414,7 @@ export default defineComponent({
     }
 
     function view (review: ContinuationReviewIF) {
-      emit('view-review', review)
+      window.location.assign(review.reviewLink)
     }
 
     function clearSearchParams () {

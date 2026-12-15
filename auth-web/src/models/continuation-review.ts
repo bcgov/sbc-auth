@@ -33,6 +33,7 @@ export interface ContinuationReviewIF {
   businessIdentifier?: string
   filingType?: string
   legalName?: string
+  reviewLink?: string // URL for the staff review page, null when there is none yet
 }
 
 /** The Continuation In object in the filing API response. */
