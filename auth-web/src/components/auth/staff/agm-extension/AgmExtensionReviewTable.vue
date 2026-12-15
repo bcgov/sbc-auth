@@ -239,30 +239,16 @@
               <!-- Item Actions -->
               <template #[`item.action`]="{ item }">
                 <div class="actions text-right">
-                  <v-tooltip
-                    bottom
-                    :disabled="!!item.reviewLink"
-                  >
-                    <template #activator="{ on, attrs }">
-                      <!-- a disabled button has no hover, so the tooltip sits on the wrapper -->
-                      <span
-                        v-bind="attrs"
-                        class="open-action d-inline-block"
-                        v-on="on"
-                      >
-                        <v-btn
-                          color="primary"
-                          class="open-action-btn"
-                          :data-test="getIndexedTag('view-agm-extension-button', item.id)"
-                          :disabled="!item.reviewLink"
-                          @click="view(item)"
-                        >
-                          {{ getButtonLabel(item.status) }}
-                        </v-btn>
-                      </span>
-                    </template>
-                    <span>Review page not available yet</span>
-                  </v-tooltip>
+                  <span class="open-action">
+                    <v-btn
+                      color="primary"
+                      class="open-action-btn"
+                      :data-test="getIndexedTag('view-agm-extension-button', item.id)"
+                      @click="view(item)"
+                    >
+                      {{ getButtonLabel(item.status) }}
+                    </v-btn>
+                  </span>
                 </div>
               </template>
             </v-data-table>
@@ -413,8 +399,10 @@ export default defineComponent({
       return status === ReviewStatus.AWAITING_REVIEW ? 'Review' : 'Open'
     }
 
+    // the staff review page is in the corps app
     function view (review: ContinuationReviewIF) {
-      window.location.assign(review.reviewLink)
+      const corpsUrl = ConfigHelper.getBusinessCorpsUrl().replace(/\/$/, '') // remove the slash at the end
+      window.location.assign(`${corpsUrl}/agm-extension/${review.businessIdentifier}/${review.filingId}`)
     }
 
     function clearSearchParams () {

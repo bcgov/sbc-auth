@@ -1,6 +1,7 @@
 import { createLocalVue, mount } from '@vue/test-utils'
 import AgmExtensionReviewTable from '@/components/auth/staff/agm-extension/AgmExtensionReviewTable.vue'
 import BusinessService from '@/services/business.services'
+import ConfigHelper from '@/util/config-helper'
 import { SessionStorageKeys } from '@/util/constants'
 import Vue from 'vue'
 import Vuetify from 'vuetify'
@@ -18,8 +19,7 @@ const reviews = [
     businessIdentifier: 'BC0987322',
     contactEmail: 'james_smith@example.com',
     status: 'AWAITING_REVIEW',
-    submissionDate: '2024-07-29T19:00:00.000000+00:00',
-    reviewLink: 'https://corps.example.com/agm-extension/BC0987322/101'
+    submissionDate: '2024-07-29T19:00:00.000000+00:00'
   },
   {
     id: 2,
@@ -29,8 +29,7 @@ const reviews = [
     businessIdentifier: 'BC0987326',
     contactEmail: 'taylor_fitz@example.com',
     status: 'APPROVED',
-    submissionDate: '2024-07-28T19:00:00.000000+00:00',
-    reviewLink: null
+    submissionDate: '2024-07-28T19:00:00.000000+00:00'
   },
   {
     id: 3,
@@ -66,17 +65,6 @@ describe('AgmExtensionReviewTable.vue', () => {
   }
 
   const lastSearchParams = () => searchReviews.mock.calls[searchReviews.mock.calls.length - 1][0]
-
-  // hovers the element that wraps an action button, where the tooltip listens
-  const hover = async (button: any) => {
-    button.element.parentElement.dispatchEvent(new MouseEvent('mouseenter'))
-    await vi.advanceTimersByTimeAsync(10)
-    await Vue.nextTick()
-  }
-
-  // the tooltips are attached to the app element and not to the table
-  const tooltips = () => Array.from(document.querySelectorAll('.v-tooltip__content'))
-    .map(tooltip => tooltip.textContent.trim())
 
   beforeEach(() => {
     vi.useFakeTimers()
@@ -149,34 +137,26 @@ describe('AgmExtensionReviewTable.vue', () => {
     expect(rows.at(2).find('[data-test="view-agm-extension-button-3"]').text()).toBe('Open')
   })
 
-  it('opens the review page of a review that has a link', async () => {
+  it.each([
+    ['https://corps.example.com/'],
+    ['https://corps.example.com']
+  ])('opens the review page in the corps app (%s)', async (corpsUrl) => {
+    vi.spyOn(ConfigHelper, 'getBusinessCorpsUrl').mockReturnValue(corpsUrl)
     wrapper = mountTable()
     await settle()
 
-    const button = wrapper.find('[data-test="view-agm-extension-button-1"]')
-    expect(button.attributes('disabled')).toBeUndefined()
-    await hover(button)
-    expect(tooltips()).toEqual([])
-
-    await button.trigger('click')
-    expect(window.location.assign).toHaveBeenCalledTimes(1)
-    expect(window.location.assign).toHaveBeenCalledWith('https://corps.example.com/agm-extension/BC0987322/101')
-  })
-
-  it('disables the action, with a tooltip, of a review that has no link', async () => {
-    wrapper = mountTable()
-    await settle()
-
-    // the second review has a null link and the third one comes without the property
-    for (const id of [2, 3]) {
-      const button = wrapper.find(`[data-test="view-agm-extension-button-${id}"]`)
-      expect(button.attributes('disabled')).toBe('disabled')
+    // every review can be opened, whatever its status
+    for (const review of reviews) {
+      const button = wrapper.find(`[data-test="view-agm-extension-button-${review.id}"]`)
+      expect(button.attributes('disabled')).toBeUndefined()
       await button.trigger('click')
     }
-    expect(window.location.assign).not.toHaveBeenCalled()
 
-    await hover(wrapper.find('[data-test="view-agm-extension-button-2"]'))
-    expect(tooltips()).toEqual(['Review page not available yet'])
+    expect((window.location.assign as any).mock.calls).toEqual([
+      ['https://corps.example.com/agm-extension/BC0987322/101'],
+      ['https://corps.example.com/agm-extension/BC0987326/102'],
+      ['https://corps.example.com/agm-extension/BC0987327/103']
+    ])
   })
 
   it('sorts only by the columns the reviews API supports', async () => {
