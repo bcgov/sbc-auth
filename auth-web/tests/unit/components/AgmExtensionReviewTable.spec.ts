@@ -1,0 +1,198 @@
+import { createLocalVue, mount } from '@vue/test-utils'
+import AgmExtensionReviewTable from '@/components/auth/staff/agm-extension/AgmExtensionReviewTable.vue'
+import BusinessService from '@/services/business.services'
+import { SessionStorageKeys } from '@/util/constants'
+import Vue from 'vue'
+import Vuetify from 'vuetify'
+import initialize from '@/plugins/i18n'
+
+const vuetify = new Vuetify({})
+const i18n = initialize(Vue)
+
+const reviews = [
+  {
+    id: 1,
+    filingId: 101,
+    filingType: 'agmExtension',
+    legalName: 'CEDAR GROVE LTD.',
+    businessIdentifier: 'BC0987322',
+    contactEmail: 'james_smith@example.com',
+    status: 'AWAITING_REVIEW',
+    submissionDate: '2024-07-29T19:00:00.000000+00:00'
+  },
+  {
+    id: 2,
+    filingId: 102,
+    filingType: 'agmExtension',
+    legalName: 'MAPLE LEAF CAFE LTD.',
+    businessIdentifier: 'BC0987326',
+    contactEmail: 'taylor_fitz@example.com',
+    status: 'APPROVED',
+    submissionDate: '2024-07-28T19:00:00.000000+00:00'
+  },
+  {
+    id: 3,
+    filingId: 103,
+    filingType: 'agmExtension',
+    legalName: 'NORTHSTAR TECH INC.',
+    businessIdentifier: 'BC0987327',
+    contactEmail: 'matt_healy@example.com',
+    status: 'REJECTED',
+    submissionDate: '2024-07-27T19:00:00.000000+00:00'
+  }
+]
+
+describe('AgmExtensionReviewTable.vue', () => {
+  let wrapper: any
+  let searchReviews: any
+
+  const mountTable = () => mount(AgmExtensionReviewTable, {
+    vuetify,
+    localVue: createLocalVue(),
+    i18n,
+    mocks: {
+      $t: (mock) => mock
+    }
+  })
+
+  // lets the debounced search run and the table render its result
+  const settle = async () => {
+    await Vue.nextTick()
+    await vi.advanceTimersByTimeAsync(300)
+    await Vue.nextTick()
+  }
+
+  const lastSearchParams = () => searchReviews.mock.calls[searchReviews.mock.calls.length - 1][0]
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    sessionStorage.removeItem(SessionStorageKeys.AgmExtensionReviewSearchFilter)
+    sessionStorage.removeItem(SessionStorageKeys.AgmExtensionReviewPaginationOptions)
+    searchReviews = vi.spyOn(BusinessService, 'searchReviews')
+      .mockResolvedValue({ reviews, total: 3, page: 1, limit: 5 } as any)
+  })
+
+  afterEach(() => {
+    wrapper.destroy()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('renders the column titles', async () => {
+    wrapper = mountTable()
+    await settle()
+
+    const titles = wrapper.findAll('.header-row-1 th').wrappers.map(th => th.text())
+    expect(titles).toEqual([
+      'Date Submitted', 'Business Name', 'Incorporation Number', 'Contact Email', 'Status', 'Actions'
+    ])
+  })
+
+  it('asks for the AGM extension reviews that are awaiting review by default', async () => {
+    wrapper = mountTable()
+    await settle()
+
+    expect(searchReviews).toHaveBeenCalledTimes(1)
+    expect(lastSearchParams()).toEqual({
+      startDate: '',
+      endDate: '',
+      legalName: '',
+      identifier: '',
+      contactEmail: '',
+      status: ['AWAITING_REVIEW'],
+      sortBy: 'submissionDate',
+      sortDesc: false,
+      filingType: 'agmExtension',
+      page: 1,
+      limit: 5
+    })
+  })
+
+  it('shows the business, the status and the action for each review', async () => {
+    wrapper = mountTable()
+    await settle()
+
+    const rows = wrapper.findAll('.v-data-table__wrapper tbody tr')
+    expect(rows.length).toBe(3)
+
+    expect(rows.at(0).text()).toContain('July 29, 2024')
+    expect(rows.at(0).text()).toContain('CEDAR GROVE LTD.')
+    expect(rows.at(0).text()).toContain('BC0987322')
+    expect(rows.at(0).text()).toContain('james_smith@example.com')
+    expect(rows.at(0).text()).toContain('Awaiting Review')
+    expect(rows.at(0).find('.status-dot').classes()).toContain('AWAITING_REVIEW')
+    expect(rows.at(0).find('[data-test="view-agm-extension-button-1"]').text()).toBe('Review')
+
+    expect(rows.at(1).text()).toContain('Approved')
+    expect(rows.at(1).find('[data-test="view-agm-extension-button-2"]').text()).toBe('Open')
+
+    expect(rows.at(2).text()).toContain('Declined')
+    expect(rows.at(2).find('[data-test="view-agm-extension-button-3"]').text()).toBe('Open')
+  })
+
+  it('emits the review when its action button is clicked', async () => {
+    wrapper = mountTable()
+    await settle()
+
+    await wrapper.find('[data-test="view-agm-extension-button-2"]').trigger('click')
+
+    expect(wrapper.emitted('view-review')).toEqual([[reviews[1]]])
+  })
+
+  it('sorts only by the columns the reviews API supports', async () => {
+    wrapper = mountTable()
+    await settle()
+    const headers = wrapper.findAll('.header-row-1 th')
+
+    // Business Name and Incorporation Number
+    await headers.at(1).trigger('click')
+    await headers.at(2).trigger('click')
+    await settle()
+    expect(searchReviews).toHaveBeenCalledTimes(1)
+
+    // Contact Email
+    await headers.at(3).trigger('click')
+    await settle()
+    expect(lastSearchParams()).toMatchObject({ sortBy: 'contactEmail', sortDesc: false })
+
+    await headers.at(3).trigger('click')
+    await settle()
+    expect(lastSearchParams()).toMatchObject({ sortBy: 'contactEmail', sortDesc: true })
+  })
+
+  it('sends the filter values typed in the search boxes', async () => {
+    wrapper = mountTable()
+    await settle()
+
+    await wrapper.find('#agm-extension-review-legalName').setValue('cedar')
+    await wrapper.find('#agm-extension-review-businessIdentifier').setValue('BC0987322')
+    await settle()
+
+    // the incorporation number goes out in the identifier param the reviews API reads
+    expect(lastSearchParams()).toMatchObject({
+      legalName: 'cedar',
+      identifier: 'BC0987322',
+      filingType: 'agmExtension',
+      page: 1
+    })
+    expect(lastSearchParams()).not.toHaveProperty('businessIdentifier')
+    expect(wrapper.find('.clear-filter-button').exists()).toBe(true)
+  })
+
+  it('restores a saved filter and still asks for AGM extension reviews only', async () => {
+    sessionStorage.setItem(
+      SessionStorageKeys.AgmExtensionReviewSearchFilter,
+      JSON.stringify({ status: ['APPROVED', 'REJECTED'], legalName: 'maple' })
+    )
+    wrapper = mountTable()
+    await settle()
+
+    expect(lastSearchParams()).toMatchObject({
+      status: ['APPROVED', 'REJECTED'],
+      legalName: 'maple',
+      identifier: '',
+      sortBy: 'submissionDate',
+      filingType: 'agmExtension'
+    })
+  })
+})

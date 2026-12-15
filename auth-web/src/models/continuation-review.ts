@@ -30,6 +30,9 @@ export interface ContinuationReviewIF {
   status: ReviewStatus
   submissionDate: string // 'YYYY-MM-DDTHH:MM.SS.000+00:00
   nrExpiryDate: string // 'YYYY-MM-DDTHH:MM.SS.000+00:00
+  businessIdentifier?: string
+  filingType?: string
+  legalName?: string
 }
 
 /** The Continuation In object in the filing API response. */
@@ -81,7 +84,10 @@ export interface ReviewFilterParams {
     limit?: number
     nrNumber?: string
     identifier?: string
+    legalName?: string
+    businessIdentifier?: string
     contactEmail?: string
+    filingType?: string
     decisionMadeBy?: string
     status?: string[]
     sortBy?: string

@@ -161,6 +161,16 @@
       <ContinuationApplications />
     </v-card>
 
+    <!-- AGM Extension Reviews -->
+    <v-card
+      v-if="canViewContinuationAuthorization && showAgmExtensionReviews"
+      v-can:VIEW_CONTINUATION_AUTHORIZATION_REVIEWS.card
+      flat
+      class="mb-4 pa-8"
+    >
+      <AgmExtensionReviews />
+    </v-card>
+
     <!-- GL Codes -->
     <BaseVExpansionPanel
       v-if="canViewGLCodes"
@@ -325,7 +335,8 @@ import {
   ref,
   toRefs
 } from '@vue/composition-api'
-import { LDFlags, Permission, Role, SessionStorageKeys } from '@/util/constants'
+import { LDFlags, NewFeatures, Permission, Role, SessionStorageKeys } from '@/util/constants'
+import AgmExtensionReviews from '@/components/auth/staff/agm-extension/AgmExtensionReviews.vue'
 import AllProductsLauncher from '@/components/auth/staff/AllProductsLauncher.vue'
 import CommonUtils from '@/util/common-util'
 import ConfigHelper from '@/util/config-helper'
@@ -341,6 +352,7 @@ import { SafeListEmailsRequestBody } from '@/models/Staff'
 import StaffAccountManagement from '@/components/auth/staff/account-management/StaffAccountManagement.vue'
 import StaffService from '@/services/staff.services'
 import { Transactions } from '@/components/auth/account-settings/transaction'
+import { isNewFeatureEnabled } from '@/util/flag-util'
 import { useBusinessStore } from '@/stores/business'
 import { useOrgStore } from '@/stores/org'
 import { useUserStore } from '@/stores/user'
@@ -357,6 +369,7 @@ interface StaffDashboardViewI {
   canViewAccounts: ComputedRef<boolean>
   canViewGLCodes: ComputedRef<boolean>
   isFasDashboardEnabled: ComputedRef<boolean>
+  showAgmExtensionReviews: ComputedRef<boolean>
   showBusSearchlink: ComputedRef<boolean>
   registrySearchUrl: ComputedRef<string>
   showDrsTile: ComputedRef<boolean>
@@ -378,6 +391,7 @@ export default defineComponent({
     AllProductsLauncher,
     StaffAccountManagement,
     ContinuationApplications,
+    AgmExtensionReviews,
     Transactions
   },
   setup (props, { root }) {
@@ -411,6 +425,7 @@ export default defineComponent({
       payInsightsUrl: computed((): string => ConfigHelper.getPayInsightsUrl()),
       searchActive: false,
       searchedIdentifierNumber: '',
+      showAgmExtensionReviews: computed((): boolean => isNewFeatureEnabled(NewFeatures.AgmExtensionStaffReview)),
       showBusSearchlink: computed((): boolean => true),
       showInvoluntaryDissolutionTile: computed((): boolean =>
         LaunchDarklyService.getFlag(LDFlags.EnableInvoluntaryDissolution) || false),

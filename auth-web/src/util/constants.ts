@@ -11,12 +11,14 @@ export enum SessionStorageKeys {
     InvitationToken = 'INV_TOKEN',
     PaginationOptions = 'PAGINATION_OPTIONS',
     ReviewPaginationOptions = 'REVIEW_PAGINATION_OPTIONS',
+    AgmExtensionReviewPaginationOptions = 'AGM_EXTENSION_REVIEW_PAGINATION_OPTIONS',
     InactivePaginationOptions = 'INACTIVE_PAGINATION_OPTIONS',
     PaginationNumberOfItems = 'PAGINATION_NUMBER_OF_ITEMS',
     ReviewPaginationNumberOfItems = 'REVIEW_PAGINATION_NUMBER_OF_ITEMS',
     InactivePaginationNumberOfItems = 'INACTIVE_PAGINATION_NUMBER_OF_ITEMS',
     OrgSearchFilter = 'ORG_SEARCH_FILTER',
     ReviewSearchFilter = 'REV_SEARCH_FILTER',
+    AgmExtensionReviewSearchFilter = 'AGM_EXTENSION_REVIEW_SEARCH_FILTER',
     InactiveSearchFilter = 'INACTIVE_SEARCH_FILTER',
     PendingAccountsSearchFilter = 'PENDING_ACCOUNTS_SEARCH_FILTER',
     RejectedAccountsSearchFilter = 'REJECTED_ACCOUNTS_SEARCH_FILTER',
@@ -489,6 +491,7 @@ export enum LDFlags {
     EnableDetailsFilter = 'enable-transactions-detail-filter',
     EnablePaymentChangeFromEFT = 'enable-payment-change-from-eft',
     EnableInvoluntaryDissolution = 'enable-involuntary-dissolution',
+    EnableNewFeature = 'enable-new-feature',
     IaSupportedEntities = 'ia-supported-entities',
     ProductBCAStatus = 'product-BCA-status',
     ProductBusSearchPremTooltip = 'product-BUSINESS_SEARCH-prem-tooltip',
@@ -508,6 +511,11 @@ export enum LDFlags {
     HideBCOLProductSettings = 'hide-bcol-product-settings',
     EnablePricelistFooter = 'enable-pricelist',
     EnableReceiptDownloadForRefunds = 'enable-receipt-download-refund'
+}
+
+// Feature names listed in the enable-new-feature flag
+export enum NewFeatures {
+    AgmExtensionStaffReview = 'agmExtensionStaffReview'
 }
 
 export enum DateFilterCodes {
