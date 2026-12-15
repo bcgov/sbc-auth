@@ -343,6 +343,7 @@ import CommonUtils from '@/util/common-util'
 import ConfigHelper from '@/util/config-helper'
 import { DataOptions } from 'vuetify'
 import { DatePicker } from '@/components'
+import { FilingTypes } from '@bcrs-shared-components/enums'
 import IconTooltip from '@/components/IconTooltip.vue'
 import { SessionStorageKeys } from '@/util/constants'
 import debounce from '@/util/debounce'
@@ -426,6 +427,7 @@ export default defineComponent({
         state.isTableLoading = true
         const completeSearchParams: ReviewFilterParams = {
           ...state.reviewParams,
+          filingType: FilingTypes.CONTINUATION_IN,
           page: page,
           limit: pageLimit
         }

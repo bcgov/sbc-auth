@@ -161,6 +161,16 @@
       <ContinuationApplications />
     </v-card>
 
+    <!-- AGM Extension Reviews -->
+    <v-card
+      v-if="canViewContinuationAuthorization"
+      v-can:VIEW_CONTINUATION_AUTHORIZATION_REVIEWS.card
+      flat
+      class="mb-4 pa-8"
+    >
+      <AgmExtensionReviews />
+    </v-card>
+
     <!-- GL Codes -->
     <BaseVExpansionPanel
       v-if="canViewGLCodes"
@@ -326,6 +336,7 @@ import {
   toRefs
 } from '@vue/composition-api'
 import { LDFlags, Permission, Role, SessionStorageKeys } from '@/util/constants'
+import AgmExtensionReviews from '@/components/auth/staff/agm-extension/AgmExtensionReviews.vue'
 import AllProductsLauncher from '@/components/auth/staff/AllProductsLauncher.vue'
 import CommonUtils from '@/util/common-util'
 import ConfigHelper from '@/util/config-helper'
@@ -378,6 +389,7 @@ export default defineComponent({
     AllProductsLauncher,
     StaffAccountManagement,
     ContinuationApplications,
+    AgmExtensionReviews,
     Transactions
   },
   setup (props, { root }) {
