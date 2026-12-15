@@ -1,5 +1,5 @@
-import { LDFlags, SessionStorageKeys } from '@/util/constants'
 import ConfigHelper from '@/util/config-helper'
+import { SessionStorageKeys } from '@/util/constants'
 
 /**
  * Read a LaunchDarkly flag in a way that supports `false` values.
@@ -15,17 +15,4 @@ export function getLdFlag (flagName: string, defaultValue: any = null): any {
     return ldFlags[flagName]
   }
   return defaultValue
-}
-
-/**
- * Whether the enable-new-feature flag lists the feature.
- *
- * The flag holds the feature names as a comma-separated string or as an array,
- * and a name is compared whole.
- */
-export function isNewFeatureEnabled (feature: string): boolean {
-  const flag = getLdFlag(LDFlags.EnableNewFeature)
-  const features = typeof flag === 'string' ? flag.split(',') : flag
-  return Array.isArray(features) &&
-    features.some(value => typeof value === 'string' && value.trim() === feature)
 }

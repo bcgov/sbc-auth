@@ -491,7 +491,6 @@ export enum LDFlags {
     EnableDetailsFilter = 'enable-transactions-detail-filter',
     EnablePaymentChangeFromEFT = 'enable-payment-change-from-eft',
     EnableInvoluntaryDissolution = 'enable-involuntary-dissolution',
-    EnableNewFeature = 'enable-new-feature',
     IaSupportedEntities = 'ia-supported-entities',
     ProductBCAStatus = 'product-BCA-status',
     ProductBusSearchPremTooltip = 'product-BUSINESS_SEARCH-prem-tooltip',
@@ -511,11 +510,6 @@ export enum LDFlags {
     HideBCOLProductSettings = 'hide-bcol-product-settings',
     EnablePricelistFooter = 'enable-pricelist',
     EnableReceiptDownloadForRefunds = 'enable-receipt-download-refund'
-}
-
-// Feature names listed in the enable-new-feature flag
-export enum NewFeatures {
-    AgmExtensionStaffReview = 'agmExtensionStaffReview'
 }
 
 export enum DateFilterCodes {

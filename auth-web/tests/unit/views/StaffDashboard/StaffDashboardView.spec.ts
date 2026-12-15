@@ -1,4 +1,4 @@
-import { LDFlags, NewFeatures, Permission, Role, SessionStorageKeys } from '@/util/constants'
+import { LDFlags, Permission, Role } from '@/util/constants'
 import { Wrapper, createLocalVue, mount } from '@vue/test-utils'
 import { useCodesStore, useOrgStore, useStaffStore, useTaskStore, useUserStore } from '@/stores'
 import AgmExtensionReviews from '@/components/auth/staff/agm-extension/AgmExtensionReviews.vue'
@@ -80,7 +80,6 @@ describe('StaffDashboardView tests', () => {
 
   afterEach(() => {
     wrapper.destroy()
-    sessionStorage.removeItem(SessionStorageKeys.LaunchDarklyFlags)
   })
 
   it('renders view with child components', async () => {
@@ -90,7 +89,7 @@ describe('StaffDashboardView tests', () => {
     expect(wrapper.findComponent(IncorporationSearchResultView).exists()).toBe(true)
     expect(wrapper.findComponent(StaffAccountManagement).exists()).toBe(true)
     expect(wrapper.findComponent(ContinuationApplications).exists()).toBe(true)
-    expect(wrapper.findComponent(AgmExtensionReviews).exists()).toBe(false)
+    expect(wrapper.findComponent(AgmExtensionReviews).exists()).toBe(true)
     expect(wrapper.find('#EFT-button').exists())
     expect(wrapper.find('#FAS-button').exists())
     expect(wrapper.find('#involuntary-dissolution-button').exists())
@@ -144,28 +143,7 @@ describe('StaffDashboardView tests', () => {
     expect(payInsightsTile().props('tileConfig').showTile).toBe(false)
   })
 
-  const mountWithNewFeatures = (newFeatures: string | string[]) => {
-    sessionStorage.setItem(
-      SessionStorageKeys.LaunchDarklyFlags,
-      JSON.stringify({ [LDFlags.EnableNewFeature]: newFeatures })
-    )
-    return mount(StaffDashboardView, {
-      localVue: createLocalVue(),
-      vuetify,
-      i18n,
-      stubs: [
-        'Transactions', 'StaffAccountManagement', 'ContinuationApplications', 'AgmExtensionReviews', 'PPRLauncher',
-        'GLCodesListView'
-      ]
-    })
-  }
-
-  it.each([
-    ['a comma-separated string', `migratedCourtOrder, ${NewFeatures.AgmExtensionStaffReview}`],
-    ['an array', ['migratedCourtOrder', NewFeatures.AgmExtensionStaffReview]]
-  ])('shows the AGM Extension reviews below the continuation reviews when the feature is listed as %s', (_, listed) => {
-    wrapper = mountWithNewFeatures(listed)
-    expect(wrapper.findComponent(AgmExtensionReviews).exists()).toBe(true)
+  it('shows the AGM Extension reviews below the continuation reviews', () => {
     const sections = wrapper.findAll('.v-card').wrappers
     const continuationIndex = sections.findIndex(s => s.findComponent(ContinuationApplications).exists())
     const agmExtensionIndex = sections.findIndex(s => s.findComponent(AgmExtensionReviews).exists())
@@ -173,19 +151,9 @@ describe('StaffDashboardView tests', () => {
     expect(agmExtensionIndex).toBe(continuationIndex + 1)
   })
 
-  it.each([
-    ['the list is empty', ''],
-    ['only other features are listed', 'migratedCourtOrder'],
-    ['a longer name contains it', `${NewFeatures.AgmExtensionStaffReview}V2`]
-  ])('hides the AGM Extension reviews when %s', (_, listed) => {
-    wrapper = mountWithNewFeatures(listed)
-    expect(wrapper.findComponent(ContinuationApplications).exists()).toBe(true)
-    expect(wrapper.findComponent(AgmExtensionReviews).exists()).toBe(false)
-  })
-
-  it('hides the AGM Extension reviews without the staff role, even when the feature is listed', () => {
+  it('hides the AGM Extension reviews without the staff role', async () => {
     useUserStore().currentUser = { roles: [Role.FasSearch] } as any
-    wrapper = mountWithNewFeatures(NewFeatures.AgmExtensionStaffReview)
+    await Vue.nextTick()
     expect(wrapper.findComponent(AgmExtensionReviews).exists()).toBe(false)
   })
 
