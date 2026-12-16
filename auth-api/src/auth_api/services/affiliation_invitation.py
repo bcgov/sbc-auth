@@ -29,6 +29,7 @@ from auth_api.exceptions import BusinessException, ServiceUnavailableException
 from auth_api.exceptions.errors import Error
 from auth_api.models import AccountLoginOptions as AccountLoginOptionsModel
 from auth_api.models import AffiliationInvitation as AffiliationInvitationModel
+from auth_api.models import ContactLink as ContactLinkModel
 from auth_api.models import InvitationStatus as InvitationStatusModel
 from auth_api.models import Membership as MembershipModel
 from auth_api.models import db
@@ -36,6 +37,7 @@ from auth_api.models.affiliation import Affiliation as AffiliationModel
 from auth_api.models.dataclass import (
     AffiliationInvitationData,
     AffiliationInvitationSearch,
+    UnaffiliatedBatchEmailInvitationData,
     UnaffiliatedEmailInvitationData,
 )
 from auth_api.models.entity import Entity as EntityModel  # noqa: I001
@@ -1046,6 +1048,130 @@ class AffiliationInvitation:
 
         # Note this has token response
         return AffiliationInvitation(affiliation_invitation)
+
+    @staticmethod
+    def send_unaffiliated_email_invitations(business_identifiers: list[str], is_reminder: bool = False):
+        """Send UNAFFILIATED_EMAIL invitations for many businesses, one email per contact email.
+
+        A contact with one business gets the existing single-business invitation. A contact with several gets one
+        invitation row per business, all sharing a token and email.
+        Returns one {identifier, status, recipientEmail} result per identifier.
+        """
+        entities = {
+            entity.business_identifier: entity
+            for entity in EntityModel.query.filter(EntityModel.business_identifier.in_(business_identifiers)).all()
+        }
+        entity_ids = [entity.id for entity in entities.values()]
+        affiliated_entity_ids = {
+            affiliation.entity_id
+            for affiliation in AffiliationModel.query.filter(AffiliationModel.entity_id.in_(entity_ids)).all()
+        }
+        contacts = {}
+        for contact_link in (
+            ContactLinkModel.query.filter(ContactLinkModel.entity_id.in_(entity_ids))
+            .order_by(ContactLinkModel.id)
+            .all()
+        ):
+            contacts.setdefault(contact_link.entity_id, contact_link.contact)
+
+        results, entities_by_email = {}, {}
+        for business_identifier in business_identifiers:
+            entity = entities.get(business_identifier)
+            contact = contacts.get(entity.id) if entity else None
+            if not entity:
+                results[business_identifier] = {"status": "NOT_FOUND"}
+            elif entity.id in affiliated_entity_ids:
+                results[business_identifier] = {"status": "ALREADY_AFFILIATED"}
+            elif not contact or not contact.email:
+                results[business_identifier] = {"status": "NO_EMAIL"}
+            else:
+                entities_by_email.setdefault(contact.email, {})[entity.id] = entity
+
+        for email, email_entities in entities_by_email.items():
+            entity_list = list(email_entities.values())
+            if len(entity_list) == 1:
+                status = "SENT"
+                try:
+                    AffiliationInvitation.send_unaffiliated_email_invitation(
+                        EntityService(entity_list[0]), is_reminder=is_reminder
+                    )
+                except BusinessException as exception:
+                    current_app.logger.error(
+                        f"Unaffiliated invitation failed for {entity_list[0].business_identifier}: {exception.code}"
+                    )
+                    status = "FAILED"
+            else:
+                AffiliationInvitation._send_shared_unaffiliated_invitation(entity_list, email, is_reminder)
+                status = "SENT"
+            for entity in entity_list:
+                results[entity.business_identifier] = {"status": status, "recipientEmail": email}
+
+        return [{"identifier": identifier, **results[identifier]} for identifier in dict.fromkeys(business_identifiers)]
+
+    @staticmethod
+    def _send_shared_unaffiliated_invitation(entities: list[EntityModel], email: str, is_reminder: bool):
+        """Create or refresh a pending invitation per business for this email.
+
+        Pending invitations for these businesses and this email are refreshed, as the single-business send does.
+        The token is signed with the first invitation's id.
+        """
+        additional_message = "This business was migrated and requires account affiliation."
+        if is_reminder:
+            additional_message = f"Reminder: {additional_message}"
+
+        existing = {}
+        for invitation in (
+            AffiliationInvitationModel.query.filter(
+                AffiliationInvitationModel.entity_id.in_([entity.id for entity in entities]),
+                AffiliationInvitationModel.recipient_email == email,
+                AffiliationInvitationModel.type == AffiliationInvitationType.UNAFFILIATED_EMAIL.value,
+                AffiliationInvitationModel.invitation_status_code == InvitationStatus.PENDING.value,
+            )
+            .order_by(AffiliationInvitationModel.id)
+            .all()
+        ):
+            existing.setdefault(invitation.entity_id, invitation)
+
+        sent_date = datetime.now(tz=UTC)
+        default_status = InvitationStatusModel.get_default_status()
+        invitations = []
+        for entity in entities:
+            if not (invitation := existing.get(entity.id)):
+                invitation = AffiliationInvitationModel(
+                    entity_id=entity.id,
+                    recipient_email=email,
+                    type=AffiliationInvitationType.UNAFFILIATED_EMAIL.value,
+                    invitation_status=default_status,
+                )
+                db.session.add(invitation)
+            invitation.sent_date = sent_date
+            invitation.additional_message = additional_message
+            invitation.login_source = LoginSource.BCSC.value
+            invitations.append(invitation)
+        db.session.flush()  # assigns ids to the new invitations
+
+        token = AffiliationInvitation.generate_confirmation_token(
+            affiliation_invitation_id=invitations[0].id,
+            from_org_id=None,
+            to_org_id=None,
+            business_identifier=entities[0].business_identifier,
+        )
+        for invitation in invitations:
+            invitation.token = token
+        db.session.commit()
+
+        mailer_data = UnaffiliatedBatchEmailInvitationData(
+            email_addresses=email,
+            business_count=len(invitations),
+            token=token,
+            context_url=AffiliationInvitation.build_unaffiliated_context_url(token),
+            expiry_date=invitations[0].expires_on,
+            is_reminder=is_reminder,
+        )
+        publish_to_mailer(
+            notification_type=QueueMessageType.AFFILIATION_INVITATION_UNAFFILIATED_EMAIL.value,
+            data=mailer_data.to_dict(),
+        )
 
     @staticmethod
     def build_unaffiliated_context_url(token: str, preset: str | None = "bcscUser") -> str:
