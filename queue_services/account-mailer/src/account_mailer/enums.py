@@ -189,6 +189,9 @@ class TemplateType(Enum):
     AFFILIATION_INVITATION_UNAFFILIATED_EMAIL_REMINDER_TEMPLATE_NAME = (
         "affiliation_invitation_unaffiliated_reminder_email"
     )
+    AFFILIATION_INVITATION_UNAFFILIATED_MULTIPLE_EMAIL_TEMPLATE_NAME = (
+        "affiliation_invitation_unaffiliated_multiple_email"
+    )
     AFFILIATION_CONFIRMATION_EMAIL_TEMPLATE_NAME = "affiliation_confirmation_email"
     ACCOUNT_LINK_CREATED_TEMPLATE_NAME = "account_link_created_email"
     ACCOUNT_LINK_REMOVED_TEMPLATE_NAME = "account_link_removed_email"
