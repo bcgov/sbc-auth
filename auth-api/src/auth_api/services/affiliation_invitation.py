@@ -1057,6 +1057,35 @@ class AffiliationInvitation:
         invitation row per business, all sharing a token and email.
         Returns one {identifier, status, recipientEmail} result per identifier.
         """
+        results, entities_by_email = AffiliationInvitation._group_unaffiliated_by_contact_email(business_identifiers)
+
+        for email, email_entities in entities_by_email.items():
+            entity_list = list(email_entities.values())
+            if len(entity_list) == 1:
+                status = "SENT"
+                try:
+                    AffiliationInvitation.send_unaffiliated_email_invitation(
+                        EntityService(entity_list[0]), is_reminder=is_reminder
+                    )
+                except BusinessException as exception:
+                    current_app.logger.exception(
+                        f"Unaffiliated invitation failed for {entity_list[0].business_identifier}: {exception.code}"
+                    )
+                    status = "FAILED"
+            else:
+                AffiliationInvitation._send_shared_unaffiliated_invitation(entity_list, email, is_reminder)
+                status = "SENT"
+            for entity in entity_list:
+                results[entity.business_identifier] = {"status": status, "recipientEmail": email}
+
+        return [{"identifier": identifier, **results[identifier]} for identifier in dict.fromkeys(business_identifiers)]
+
+    @staticmethod
+    def _group_unaffiliated_by_contact_email(business_identifiers: list[str]):
+        """Look up the businesses in bulk and group the ones that can be invited by contact email.
+
+        Returns (results, entities_by_email): results holds the identifiers that can't be invited, with their status.
+        """
         entities = {
             entity.business_identifier: entity
             for entity in EntityModel.query.filter(EntityModel.business_identifier.in_(business_identifiers)).all()
@@ -1087,26 +1116,7 @@ class AffiliationInvitation:
             else:
                 entities_by_email.setdefault(contact.email, {})[entity.id] = entity
 
-        for email, email_entities in entities_by_email.items():
-            entity_list = list(email_entities.values())
-            if len(entity_list) == 1:
-                status = "SENT"
-                try:
-                    AffiliationInvitation.send_unaffiliated_email_invitation(
-                        EntityService(entity_list[0]), is_reminder=is_reminder
-                    )
-                except BusinessException as exception:
-                    current_app.logger.error(
-                        f"Unaffiliated invitation failed for {entity_list[0].business_identifier}: {exception.code}"
-                    )
-                    status = "FAILED"
-            else:
-                AffiliationInvitation._send_shared_unaffiliated_invitation(entity_list, email, is_reminder)
-                status = "SENT"
-            for entity in entity_list:
-                results[entity.business_identifier] = {"status": status, "recipientEmail": email}
-
-        return [{"identifier": identifier, **results[identifier]} for identifier in dict.fromkeys(business_identifiers)]
+        return results, entities_by_email
 
     @staticmethod
     def _send_shared_unaffiliated_invitation(entities: list[EntityModel], email: str, is_reminder: bool):
