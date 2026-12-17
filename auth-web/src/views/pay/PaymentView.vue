@@ -155,7 +155,9 @@ export default class PaymentView extends Vue {
               obCredit: paymentDetails?.obCredit,
               padCredit: paymentDetails?.padCredit,
               paymentId: this.paymentId,
-              totalPaid: invoice?.paid || 0
+              totalPaid: invoice?.paid || 0,
+              overdueDate: [InvoiceStatus.CREATED, InvoiceStatus.SETTLEMENT_SCHEDULED]
+                .includes(invoice?.statusCode as InvoiceStatus) ? invoice?.overdueDate : ''
             }
             this.showLoading = false
             this.showOnlineBanking = true

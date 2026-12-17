@@ -360,6 +360,8 @@ def handle_payment_pending(message_type, email_msg):
         "accountId": email_msg.get("accountId"),
         "cfsAccountId": email_msg.get("cfsAccountId"),
         "transactionAmount": format_currency(email_msg.get("transactionAmount")),
+        # Formatted by pay; absent when no invoice on the account can be cancelled for non-payment.
+        "paymentDueDate": email_msg.get("paymentDueDate"),
     }
     logo_url = email_msg.get("logo_url")
     email_dict = common_mailer.process(

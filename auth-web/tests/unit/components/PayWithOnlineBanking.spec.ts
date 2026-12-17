@@ -305,6 +305,43 @@ describe('PayWithOnlineBanking.vue', () => {
     })
   })
 
+  describe('overdueDate', () => {
+    // 23:59:59 Pacific on Dec 15, as pay stores it (UTC, no offset).
+    const overdueDate = '2026-12-16T07:59:59'
+
+    it('should add the Pacific due date and keep the existing instructions', async () => {
+      wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate }))
+      await waitForNextTick(wrapper)
+
+      expectTextContains(wrapper, 'Must be paid by December 15, 2026.')
+      expectTextContains(wrapper, 'or this transaction will be cancelled')
+      expectTextContains(wrapper, 'Transaction will be completed when payment is received in full')
+      expectTextContains(wrapper, 'Submit your payment for the balance due')
+    })
+
+    it('should show the due date with a partial credit', async () => {
+      wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate, partialCredit: true, credit: 30 }))
+      await waitForNextTick(wrapper)
+
+      expectTextContains(wrapper, 'Payment is partially covered with your account credit')
+      expectTextContains(wrapper, 'Must be paid by December 15, 2026.')
+    })
+
+    it('should not show the due date when credit covers the invoice', async () => {
+      wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate, overCredit: true, totalBalanceDue: 0 }))
+      await waitForNextTick(wrapper)
+
+      expectTextNotContains(wrapper, 'Must be paid by')
+    })
+
+    it('should not show a due date without an overdueDate', async () => {
+      wrapper = createOnlineBankingWrapper(createOnlineBankingData())
+      await waitForNextTick(wrapper)
+
+      expectTextNotContains(wrapper, 'Must be paid by')
+    })
+  })
+
   describe('cfsAccountId', () => {
     it('should display cfsAccountId correctly', async () => {
       const onlineBankingData = createOnlineBankingData({
