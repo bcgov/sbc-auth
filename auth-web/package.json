@@ -1,6 +1,6 @@
 {
   "name": "auth-web",
-  "version": "3.2.3",
+  "version": "3.2.4",
   "appName": "Auth Web",
   "sbcName": "SBC Common Components",
   "private": true,

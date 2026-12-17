@@ -415,11 +415,13 @@ export default defineComponent({
 
       isStaff: computed(() => userStore.currentUser.roles.includes(Role.Staff) ||
         CommonUtils.isReadonlyStaff(userStore.currentUser.roles)),
-      isSuspendButtonVisible: computed(() => (
-        (currentOrganization.value.statusCode === AccountStatus.ACTIVE ||
-        currentOrganization.value.statusCode === AccountStatus.SUSPENDED) &&
-        userStore.currentUser.roles.includes(Role.StaffSuspendAccounts)
-      )),
+      isSuspendButtonVisible: computed(() => {
+        const roles = userStore.currentUser.roles
+        const statusCode = currentOrganization.value.statusCode
+        return (statusCode === AccountStatus.ACTIVE &&
+          [Role.StaffManageAccounts, Role.StaffSuspendAccounts].some(role => roles.includes(role))) ||
+          (statusCode === AccountStatus.SUSPENDED && roles.includes(Role.StaffManageAccounts))
+      }),
       isDeactivateButtonVisible: computed(() => currentOrganization.value?.statusCode !== AccountStatus.INACTIVE),
       canChangeAccessType: computed(() => (
         userStore.currentUser.roles.includes(Role.StaffManageAccounts)

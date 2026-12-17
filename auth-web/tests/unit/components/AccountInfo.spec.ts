@@ -128,6 +128,9 @@ describe('AccountInfo.vue', () => {
       orgStatus: AccountStatus.SUSPENDED,
       id: 1234
     })
+    useUserStore().currentUser = {
+      roles: [Role.Staff, Role.StaffManageAccounts]
+    } as any
     await flushPromises()
 
     wrapper = shallowMount(AccountInfo, {
@@ -145,6 +148,31 @@ describe('AccountInfo.vue', () => {
     expect(orgStore.currentOrganization.name).toBe('testOrg_suspended')
     expect(wrapper.find("[data-test='btn-suspend-account']").text()).toBe('Unsuspend Account')
     expect(wrapper.find("[data-test='div-account-number']").text()).toBe('1234')
+  })
+
+  it('Unsuspend button hidden for suspend_accounts without manage_accounts', async () => {
+    const orgStore = useOrgStore()
+    orgStore.setCurrentOrganization({
+      name: 'testOrg_suspended',
+      statusCode: AccountStatus.SUSPENDED,
+      orgStatus: AccountStatus.SUSPENDED,
+      id: 1234
+    })
+    await flushPromises()
+
+    wrapper = shallowMount(AccountInfo, {
+      localVue,
+      vuetify,
+      mixins: [Steppable],
+      methods: {
+        getAccountFromSession: vi.fn(() => {
+          return {
+            id: 1
+          }
+        })
+      }
+    })
+    expect(wrapper.find("[data-test='btn-suspend-account']").exists()).toBe(false)
   })
 
   it('Account Info color code', () => {
