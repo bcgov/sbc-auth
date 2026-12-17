@@ -2686,6 +2686,44 @@ def test_suspend_unsuspend(client, jwt, session, keycloak_mock):  # pylint:disab
     assert org_patch_response.status_code == HTTPStatus.UNAUTHORIZED
 
 
+def test_suspend_accounts_role_suspend_only(client, jwt, session, keycloak_mock):  # pylint:disable=unused-argument
+    """Assert that suspend_accounts without manage_accounts can suspend but not unsuspend or patch other fields."""
+    public_headers = factory_auth_header(jwt=jwt, claims=TestJwtClaims.public_bceid_user)
+    client.post("/api/v1/users", headers=public_headers, content_type="application/json")
+    org_response = client.post(
+        "/api/v1/orgs",
+        data=json.dumps(TestOrgInfo.org_with_mailing_address()),
+        headers=public_headers,
+        content_type="application/json",
+    )
+    assert org_response.status_code == HTTPStatus.CREATED
+    org_id = org_response.json.get("id")
+
+    staff_headers = factory_auth_header(jwt=jwt, claims=TestJwtClaims.suspend_accounts_role)
+    client.post("/api/v1/users", headers=staff_headers, content_type="application/json")
+
+    org_patch_response = client.patch(
+        f"/api/v1/orgs/{org_id}",
+        data=json.dumps(
+            {"statusCode": OrgStatus.SUSPENDED.value, "suspensionReasonCode": SuspensionReasonCode.OVERDUE_EFT.name}
+        ),
+        headers=staff_headers,
+        content_type="application/json",
+    )
+    assert org_patch_response.status_code == HTTPStatus.OK
+    assert org_patch_response.json.get("orgStatus") == OrgStatus.SUSPENDED.value
+
+    for payload in [
+        {"statusCode": OrgStatus.ACTIVE.value},
+        {"action": PatchActions.UPDATE_ACCESS_TYPE.value, "accessType": AccessType.GOVN.value},
+        {"action": PatchActions.UPDATE_API_ACCESS.value, "hasApiAccess": True},
+    ]:
+        org_patch_response = client.patch(
+            f"/api/v1/orgs/{org_id}", data=json.dumps(payload), headers=staff_headers, content_type="application/json"
+        )
+        assert org_patch_response.status_code == HTTPStatus.FORBIDDEN
+
+
 def test_org_suspended_reason(client, jwt, session, keycloak_mock):  # pylint:disable=unused-argument
     """Assert that an org can be retrieved via GET."""
     public_headers = factory_auth_header(jwt=jwt, claims=TestJwtClaims.public_bceid_user)
