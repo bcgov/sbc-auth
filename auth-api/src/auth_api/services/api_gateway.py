@@ -72,8 +72,8 @@ class ApiGateway:
         org: OrgModel = OrgModel.find_by_id(org_id)
         if not org:
             raise BusinessException(Error.DATA_NOT_FOUND, None)
-        # eligibility is only enforced for users creating api keys (skipped for system callers)
-        if not is_system and not cls._eligibility(org)["isApiEligible"]:
+        # only active accounts can create api keys (skipped for system callers)
+        if not is_system and org.status_code != OrgStatus.ACTIVE.value:
             raise BusinessException(Error.API_ACCESS_NOT_ELIGIBLE, None)
         # accept keyName (deprecated) for existing callers
         name = request_json.get("apiKeyName") or request_json.get("keyName")
@@ -309,24 +309,6 @@ class ApiGateway:
             raise exc
 
         return True
-
-    @classmethod
-    def get_eligibility(cls, org_id: int) -> dict:
-        """Return whether the org is eligible for api access."""
-        check_auth(one_of_roles=(ADMIN, STAFF), org_id=org_id)
-        org: OrgModel = OrgModel.find_by_id(org_id)
-        if not org:
-            raise BusinessException(Error.DATA_NOT_FOUND, None)
-        return cls._eligibility(org)
-
-    @classmethod
-    def _eligibility(cls, org: OrgModel) -> dict:
-        """Return the org's eligibility, it has to be active."""
-        is_account_active = org.status_code == OrgStatus.ACTIVE.value
-        return {
-            "isApiEligible": is_account_active,
-            "isAccountActive": is_account_active,
-        }
 
     @classmethod
     def _make_string_compatible(cls, target: str) -> str:

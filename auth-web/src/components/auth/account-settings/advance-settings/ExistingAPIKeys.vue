@@ -38,44 +38,6 @@
       </v-btn>
     </header>
 
-    <!-- Not eligible for API access alert -->
-    <v-alert
-      v-if="isApiEligibilityWarningDisplayed"
-      class="api-eligibility-alert mb-7"
-      icon="mdi-alert"
-      data-test="api-eligibility-warning"
-    >
-      <div>
-        To create API keys, please set up a payment method in
-        <router-link :to="{ name: Pages.PRODUCT_SETTINGS }">
-          Products and Payment.
-        </router-link>
-      </div>
-      <div>
-        <strong>Note</strong>: Paid services accessed with API keys require pre-authorized debit (PAD) as the
-        payment method.
-      </div>
-    </v-alert>
-
-    <!-- Eligibility check failed alert -->
-    <v-alert
-      v-if="isEligibilityCheckErrorDisplayed"
-      class="api-eligibility-error-alert mb-7"
-      icon="mdi-alert"
-      data-test="api-eligibility-error"
-    >
-      <strong>Error</strong>: We were not able to check your eligibility to create API keys. Please refresh the
-      page and try again later.
-    </v-alert>
-
-    <p
-      v-if="isApiKeyListDisplayed && isCreateApiKeyEnabled"
-      class="mb-6 mt-1"
-      data-test="api-key-counts"
-    >
-      <strong>{{ namedKeyCount }}/{{ maxNamedKeys }}</strong> Named Keys |
-      <strong>{{ unnamedKeyCount }}</strong> Unnamed Keys
-    </p>
     <!-- Create key -->
     <div
       v-if="isCreateFormOpen"
@@ -208,7 +170,7 @@
 
       <!-- new table when EnableCreateApiKey feature flag is enabled -->
       <v-data-table
-        v-else-if="isApiKeyListDisplayed"
+        v-else
         class="apikey-list mb-10"
         data-test="api-key-table"
         :headers="activityHeader"
@@ -474,12 +436,11 @@
 </template>
 
 <script lang="ts">
+import { AccountStatus, LDFlags } from '@/util/constants'
 import { Action, State } from 'pinia-class'
 import { ApiKey, OrgApiKeysResponse, Organization } from '@/models/Organization'
 import { Component, Mixins } from 'vue-property-decorator'
-import { LDFlags, Pages } from '@/util/constants'
 import AccountChangeMixin from '@/components/auth/mixins/AccountChangeMixin.vue'
-import { ApiEligibility } from '@/models/ApiEligibility'
 import { ApiTermsStatus } from '@/models/ApiTermsStatus'
 import CommonUtils from '@/util/common-util'
 import CreateApiKeySuccessModal from '@/components/auth/account-settings/advance-settings/CreateApiKeySuccessModal.vue'
@@ -502,13 +463,8 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
   @Action(useOrgStore) readonly revokeOrgApiKeys!: (orgId: any) => Promise<any>
   @Action(useOrgStore) readonly deleteOrgApiKey!: (apiDetails: any) => Promise<any>
   @Action(useOrgStore) readonly getApiTermsStatus!: (orgId: number) => Promise<ApiTermsStatus>
-  @Action(useOrgStore) readonly getApiEligibility!: (orgId: number) => Promise<ApiEligibility>
 
   public readonly PAGE_LIMIT = 5
-  public readonly Pages = Pages
-  public isApiEligible = false
-  public isEligibilityLoading = true
-  public isEligibilityCheckFailed = false
   // the limit comes from the API with the key list, it's null until the keys are loaded
   public maxNamedKeys: number = null
   public isLoading = true
@@ -531,28 +487,9 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
     return LaunchDarklyService.getFlag(LDFlags.EnableCreateApiKey)
   }
 
-  // eligibility is only checked when creating keys feature flag is enabled
-  get isEligibilityPending (): boolean {
-    return this.isCreateApiKeyEnabled && this.isEligibilityLoading
-  }
-
-  // warning is only shown when the check confirmed the account isn't eligible
-  get isApiEligibilityWarningDisplayed (): boolean {
-    return this.isCreateApiKeyEnabled && !this.isEligibilityPending && !this.isEligibilityCheckFailed &&
-      !this.isApiEligible
-  }
-
-  get isEligibilityCheckErrorDisplayed (): boolean {
-    return this.isCreateApiKeyEnabled && !this.isEligibilityPending && this.isEligibilityCheckFailed
-  }
-
+  // mirrors the api, only active accounts can create keys
   get isCreateKeyAllowed (): boolean {
-    return this.isCreateApiKeyEnabled && !this.isEligibilityPending && this.isApiEligible
-  }
-
-  // api key info is hidden until eligibility is checked
-  get isApiKeyListDisplayed (): boolean {
-    return !this.isEligibilityPending && !this.isApiEligibilityWarningDisplayed
+    return this.isCreateApiKeyEnabled && this.currentOrganization?.orgStatus === AccountStatus.ACTIVE
   }
 
   // counts include revoked keys, as they are listed until deleted
@@ -682,26 +619,7 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
   }
 
   public async initialize () {
-    await Promise.all([this.loadApiKeys(), this.checkApiEligibility()])
-  }
-
-  public async checkApiEligibility () {
-    if (!this.isCreateApiKeyEnabled) {
-      return
-    }
-    this.isEligibilityLoading = true
-    this.isEligibilityCheckFailed = false
-    try {
-      const eligibility = await this.getApiEligibility(this.currentOrganization.id)
-      this.isApiEligible = eligibility?.isApiEligible === true
-    } catch (e) {
-      this.isApiEligible = false
-      this.isEligibilityCheckFailed = true
-      // eslint-disable-next-line no-console
-      console.error(e)
-    } finally {
-      this.isEligibilityLoading = false
-    }
+    await this.loadApiKeys()
   }
 
   public async loadApiKeys () {
@@ -807,9 +725,6 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
         return
       }
       this.closeCreateForm()
-      if (errorCode === 'API_ACCESS_NOT_ELIGIBLE') {
-        this.isApiEligible = false
-      }
       if (errorCode === 'API_KEY_NAMED_LIMIT_REACHED') {
         // eg: if a named key was created in another tab
         await this.loadApiKeys()
@@ -819,7 +734,7 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
         }
       }
       const message = this.getErrorMessage(e, [
-        'API_TERMS_NOT_FOUND', 'API_KEY_NAMED_LIMIT_REACHED', 'API_ACCESS_NOT_ELIGIBLE', 'SERVICE_UNAVAILABLE'
+        'API_TERMS_NOT_FOUND', 'API_KEY_NAMED_LIMIT_REACHED', 'API_ACCESS_NOT_ELIGIBLE'
       ]) || 'The API key could not be created at this time. Please try again.'
       this.openAlert('error', 'mdi-alert', 'Unable to Create API Key', '', message)
     } finally {
@@ -941,30 +856,6 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
 </script>
 
 <style lang="scss" scoped>
-.v-alert.api-eligibility-alert {
-  border-radius: 4px;
-  border: 1px solid $BCgovGold5;
-  background: $BCgovGold0;
-  color: $gray7;
-  font-size: 14px;
-
-  ::v-deep .v-icon {
-    color: $app-alert-orange;
-  }
-}
-
-.v-alert.api-eligibility-error-alert {
-  border-radius: 4px;
-  border: 1px solid $app-red;
-  background: rgba($app-red, 0.1);
-  color: $gray7;
-  font-size: 14px;
-
-  ::v-deep .v-icon {
-    color: $app-red;
-  }
-}
-
 .view-header {
   display: flex;
   flex-direction: row;

@@ -1,4 +1,5 @@
 import { createLocalVue, mount } from '@vue/test-utils'
+import { AccountStatus } from '@/util/constants'
 import { EventBus } from '@/event-bus'
 import ExistingAPIKeys from '@/components/auth/account-settings/advance-settings/ExistingAPIKeys.vue'
 import LaunchDarklyService from 'sbc-common-components/src/services/launchdarkly.services'
@@ -29,7 +30,6 @@ describe('Account settings ExistingAPIKeys.vue', () => {
   let wrapperFactory: any
   let createOrgApiKey: any
   let getApiTermsStatus: any
-  let getApiEligibility: any
   let router: VueRouter
 
   const $t = () => 'test trans data'
@@ -51,21 +51,15 @@ describe('Account settings ExistingAPIKeys.vue', () => {
     orgStore.createOrgApiKey = createOrgApiKey as any
     getApiTermsStatus = vi.fn(() => Promise.resolve({ isAccepted: true }))
     orgStore.getApiTermsStatus = getApiTermsStatus as any
-    getApiEligibility = vi.fn(() => Promise.resolve({ isApiEligible: true }))
-    orgStore.getApiEligibility = getApiEligibility as any
     orgStore.currentOrganization = {
       id: 123,
-      name: 'test org'
+      name: 'test org',
+      orgStatus: AccountStatus.ACTIVE
     }
 
     // params that aren't in the path are only kept when navigating to a named route
     wrapperFactory = async (routeParams = {}) => {
-      router = new VueRouter({
-        routes: [
-          { name: 'developer-access', path: '/developer-access' },
-          { name: 'product-settings', path: '/product-settings' }
-        ]
-      })
+      router = new VueRouter({ routes: [{ name: 'developer-access', path: '/developer-access' }] })
       await router.push({ name: 'developer-access', params: routeParams })
       vi.spyOn(router, 'push').mockImplementation(() => Promise.resolve() as any)
       return mount(ExistingAPIKeys, {
@@ -409,39 +403,6 @@ describe('Account settings ExistingAPIKeys.vue', () => {
     expect(wrapper.find("[data-test='confirmation-modal']").exists()).toBe(true)
   })
 
-  describe('API access eligibility', () => {
-    const isDisplayed = (dataTest: string) => wrapper.find(`[data-test="${dataTest}"]`).exists()
-
-    async function mountWithEligibility (eligibility: () => Promise<any>, isCreateEnabled = true) {
-      vi.spyOn(LaunchDarklyService, 'getFlag').mockReturnValue(isCreateEnabled)
-      // drop the call from the default mount in beforeEach
-      getApiEligibility.mockClear().mockImplementation(eligibility)
-      wrapper.destroy()
-      wrapper = await wrapperFactory()
-      await flushPromises()
-    }
-
-    it.each([
-      ['not eligible', () => Promise.resolve({ isApiEligible: false }), true, true, false, false, false],
-      ['eligible', () => Promise.resolve({ isApiEligible: true }), true, false, false, true, true],
-      ['check failed', () => Promise.reject(new Error('eligibility failed')), true, false, true, false, true],
-      ['creating keys disabled', () => Promise.resolve({ isApiEligible: false }), false, false, false, false, true],
-      ['creating keys disabled and check fails', () => Promise.reject(new Error('eligibility failed')), false, false,
-        false, false, true]
-    ])('Should show the right warning, error, Create Key and key list when %s',
-      async (_, eligibility, isCreateEnabled, warning, error, createButton, keyList) => {
-        await mountWithEligibility(eligibility, isCreateEnabled)
-
-        expect(getApiEligibility.mock.calls).toEqual(isCreateEnabled ? [[123]] : [])
-        expect(isDisplayed('api-eligibility-warning')).toBe(warning)
-        expect(isDisplayed('api-eligibility-error')).toBe(error)
-        expect(isDisplayed('create-api-key-button')).toBe(createButton)
-        // key counts are only shown with the new table (feature flag enabled)
-        expect(isDisplayed('api-key-counts')).toBe(keyList && isCreateEnabled)
-        expect(isDisplayed('api-key-table')).toBe(keyList)
-      })
-  })
-
   const apiTermsRoute = { name: 'api-terms-of-use', params: { orgId: '123' } }
 
   describe('with creating API keys enabled', () => {
@@ -573,19 +534,30 @@ describe('Account settings ExistingAPIKeys.vue', () => {
 
   // the terms page routes back with openCreateKey after the terms are accepted
   it.each([
-    [true, true, { openCreateKey: 'true' }, true],
-    [true, true, {}, false],
-    [false, true, { openCreateKey: 'true' }, false],
-    [true, false, { openCreateKey: 'true' }, false]
-  ])('With creating keys enabled %s, eligible %s and route params %j, the create key form opens on load: %s',
-    async (enabled, isApiEligible, routeParams, opens) => {
+    [true, { openCreateKey: 'true' }, true],
+    [true, {}, false],
+    [false, { openCreateKey: 'true' }, false]
+  ])('With creating keys enabled %s and route params %j, the create key form opens on load: %s',
+    async (enabled, routeParams, opens) => {
       vi.spyOn(LaunchDarklyService, 'getFlag').mockReturnValue(enabled)
-      getApiEligibility.mockResolvedValue({ isApiEligible })
       wrapper.destroy()
       wrapper = await wrapperFactory(routeParams)
       await flushPromises()
 
       expect(wrapper.vm.isCreateFormOpen).toBe(opens)
+    })
+
+  // the api only lets active accounts create keys
+  it.each([AccountStatus.SUSPENDED, AccountStatus.NSF_SUSPENDED, AccountStatus.PENDING_STAFF_REVIEW])(
+    'Should hide the create key button and not open the form for a %s account', async (orgStatus) => {
+      vi.spyOn(LaunchDarklyService, 'getFlag').mockReturnValue(true)
+      useOrgStore().currentOrganization.orgStatus = orgStatus
+      wrapper.destroy()
+      wrapper = await wrapperFactory({ openCreateKey: 'true' })
+      await flushPromises()
+
+      expect(wrapper.find('[data-test="create-api-key-button"]').exists()).toBe(false)
+      expect(wrapper.vm.isCreateFormOpen).toBe(false)
     })
 
   it('Should sort by created date, newest first by default', async () => {
@@ -663,20 +635,16 @@ describe('Account settings ExistingAPIKeys.vue', () => {
     expect(tags.some(tag => tag.includes('mock-api-key-1234'))).toBe(false)
   })
 
-  it.each([
-    ['API_ACCESS_NOT_ELIGIBLE', 'Account is not eligible for API access.', false],
-    ['SERVICE_UNAVAILABLE', '3rd party application unavailable', true]
-  ])('Should show the %s error message when creating a key fails', async (code, message, isApiEligible) => {
+  it('Should show the not eligible error message when creating a key for an inactive account', async () => {
     mockModals()
-    wrapper.vm.isApiEligible = true
-    createOrgApiKey.mockRejectedValue({ response: { data: { code, message } } })
+    const message = 'Account is not eligible for API access. The account must be active.'
+    createOrgApiKey.mockRejectedValue({ response: { data: { code: 'API_ACCESS_NOT_ELIGIBLE', message } } })
 
     await wrapper.vm.onCreateKey({ apiKeyName: 'key1' })
 
     expect(wrapper.vm.alertTitle).toBe('Unable to Create API Key')
     expect(wrapper.vm.alertText).toBe(message)
     expect(wrapper.vm.$refs.successDialog.open).toHaveBeenCalled()
-    expect(wrapper.vm.isApiEligible).toBe(isApiEligible)
   })
 
   describe('when the named key limit is reached on create', () => {
