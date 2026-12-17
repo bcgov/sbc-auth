@@ -306,8 +306,8 @@ describe('PayWithOnlineBanking.vue', () => {
   })
 
   describe('overdueDate', () => {
-    // 23:59:59 Pacific on Dec 15, as pay stores it (UTC, no offset).
-    const overdueDate = '2026-12-16T07:59:59'
+    // 23:59:59 Pacific on Dec 15 (BC is on permanent UTC-7), as pay stores it (UTC, no offset).
+    const overdueDate = '2026-12-16T06:59:59'
 
     it('should add the Pacific due date and keep the existing instructions', async () => {
       wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate }))
