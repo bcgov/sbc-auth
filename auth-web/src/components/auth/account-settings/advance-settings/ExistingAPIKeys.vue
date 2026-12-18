@@ -18,7 +18,7 @@
         </p>
       </div>
       <v-btn
-        v-if="isCreateApiKeyEnabled"
+        v-if="isCreateKeyAllowed"
         large
         depressed
         class="px-6"
@@ -436,6 +436,7 @@
 </template>
 
 <script lang="ts">
+import { AccountStatus, LDFlags } from '@/util/constants'
 import { Action, State } from 'pinia-class'
 import { ApiKey, OrgApiKeysResponse, Organization } from '@/models/Organization'
 import { Component, Mixins } from 'vue-property-decorator'
@@ -443,7 +444,6 @@ import AccountChangeMixin from '@/components/auth/mixins/AccountChangeMixin.vue'
 import { ApiTermsStatus } from '@/models/ApiTermsStatus'
 import CommonUtils from '@/util/common-util'
 import CreateApiKeySuccessModal from '@/components/auth/account-settings/advance-settings/CreateApiKeySuccessModal.vue'
-import { LDFlags } from '@/util/constants'
 import LaunchDarklyService from 'sbc-common-components/src/services/launchdarkly.services'
 import ModalDialog from '@/components/auth/common/ModalDialog.vue'
 import { copyApiKeyToClipboard } from '@/util/api-key-util'
@@ -485,6 +485,11 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
 
   get isCreateApiKeyEnabled (): boolean {
     return LaunchDarklyService.getFlag(LDFlags.EnableCreateApiKey)
+  }
+
+  // mirrors the api, only active accounts can create keys
+  get isCreateKeyAllowed (): boolean {
+    return this.isCreateApiKeyEnabled && this.currentOrganization?.orgStatus === AccountStatus.ACTIVE
   }
 
   // counts include revoked keys, as they are listed until deleted
@@ -607,7 +612,7 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
     // keys are loaded first so we know the named key limit
     await this.initialize()
     // user is routed back with openCreateKey param after accepting the API terms of use
-    if (this.$route?.params?.openCreateKey === 'true' && this.isCreateApiKeyEnabled) {
+    if (this.$route?.params?.openCreateKey === 'true' && this.isCreateKeyAllowed) {
       await this.$nextTick()
       this.openCreateKeyForm()
     }
@@ -728,8 +733,9 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
           return
         }
       }
-      const message = this.getErrorMessage(e, ['API_TERMS_NOT_FOUND', 'API_KEY_NAMED_LIMIT_REACHED']) ||
-        'The API key could not be created at this time. Please try again.'
+      const message = this.getErrorMessage(e, [
+        'API_TERMS_NOT_FOUND', 'API_KEY_NAMED_LIMIT_REACHED', 'API_ACCESS_NOT_ELIGIBLE'
+      ]) || 'The API key could not be created at this time. Please try again.'
       this.openAlert('error', 'mdi-alert', 'Unable to Create API Key', '', message)
     } finally {
       this.isCreating = false

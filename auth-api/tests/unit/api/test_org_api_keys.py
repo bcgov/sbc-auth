@@ -117,11 +117,6 @@ def test_create_api_keys(client, jwt, session, keycloak_mock, mock_create_paymen
 
     monkeypatch.setattr("auth_api.services.rest_service.RestService.post", mock_post)
 
-    def get_pay_account_mock(_org, _user):
-        return {"paymentMethod": "PAD"}
-
-    monkeypatch.setattr("auth_api.services.api_gateway.ApiGateway._get_pay_account", get_pay_account_mock)
-
     # Create a system token and create an API key for this account.
     headers = factory_auth_header(jwt=jwt, claims=TestJwtClaims.system_role)
     with patch.object(ActivityLogPublisher, "publish_activity") as mock_activity:
@@ -685,3 +680,4 @@ def test_create_api_key_invalid_payload(client, jwt, session, keycloak_mock, moc
     assert rv.status_code == HTTPStatus.BAD_REQUEST
     # schema errors have no code, unlike the terms check which also returns 400
     assert "code" not in rv.json
+
