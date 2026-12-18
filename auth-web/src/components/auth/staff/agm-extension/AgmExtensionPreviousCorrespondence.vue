@@ -10,7 +10,7 @@
         sm="3"
         class="pr-4"
       >
-        <label class="font-weight-bold">Previous Correspondence</label>
+        <span class="row-label font-weight-bold">Previous Correspondence</span>
       </v-col>
 
       <v-col
@@ -37,6 +37,12 @@ import { AgmExtensionFilingIF, AgmExtensionReviewIF } from '@/models/agm-extensi
 import { computed, defineComponent, reactive, toRefs } from '@vue/composition-api'
 import CommonUtils from '@/util/common-util'
 import { ReviewStatus } from '@/models/continuation-review'
+
+/** Sample output: "Jun 3, 2024 at 9:20 am Pacific time, Request Approved, Staffanie Stafford". */
+function toCorrespondence (date: string, action: string, name: string): string {
+  const dateTime = CommonUtils.formatUtcToPacificDate(date, 'MMM D, YYYY [at] h:mm a [Pacific time]')
+  return [dateTime, action, name].filter(Boolean).join(', ')
+}
 
 export default defineComponent({
   name: 'AgmExtensionPreviousCorrespondence',
@@ -70,12 +76,6 @@ export default defineComponent({
       })
     })
 
-    /** Sample output: "Jun 3, 2024 at 9:20 am Pacific time, Request Approved, Staffanie Stafford". */
-    function toCorrespondence (date: string, action: string, name: string): string {
-      const dateTime = CommonUtils.formatUtcToPacificDate(date, 'MMM D, YYYY [at] h:mm a [Pacific time]')
-      return [dateTime, action, name].filter(Boolean).join(', ')
-    }
-
     return {
       ...toRefs(state)
     }
@@ -88,7 +88,7 @@ export default defineComponent({
   font-size: $px-16;
   color: $gray7;
 
-  label {
+  .row-label {
     color: $gray9;
   }
 }

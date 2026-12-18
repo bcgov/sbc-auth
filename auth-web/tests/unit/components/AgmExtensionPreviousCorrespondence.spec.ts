@@ -50,7 +50,7 @@ describe('AgmExtensionPreviousCorrespondence component', () => {
   it('renders the label', () => {
     wrapper = mountComponent({ review, filing })
 
-    expect(wrapper.find('#agm-extension-previous-correspondence label').text()).toBe('Previous Correspondence')
+    expect(wrapper.find('#agm-extension-previous-correspondence .row-label').text()).toBe('Previous Correspondence')
   })
 
   it('lists the decisions newest first, then the request', () => {

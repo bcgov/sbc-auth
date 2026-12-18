@@ -90,7 +90,7 @@ describe('AgmExtensionReviewResult component', () => {
     })
 
     it('starts on Approve with nothing more to enter', () => {
-      expect(wrapper.find('label.font-weight-bold').text()).toBe('Decision')
+      expect(wrapper.find('.row-label').text()).toBe('Decision')
       expect(wrapper.find('#approve-radio').element.checked).toBe(true)
       expect(wrapper.find('#extension-date').exists()).toBe(false)
       expect(wrapper.find('#decline-reason').exists()).toBe(false)
