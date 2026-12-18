@@ -454,6 +454,10 @@ def handle_unaffiliated_email_invitation(message_type, email_msg):
         subject = SubjectType.AFFILIATION_INVITATION_UNAFFILIATED_REMINDER_EMAIL.value
         template_name = TemplateType.AFFILIATION_INVITATION_UNAFFILIATED_EMAIL_REMINDER_TEMPLATE_NAME.value
 
+    business_count = email_msg.get("businessCount", 1)
+    if business_count > 1:
+        template_name = TemplateType.AFFILIATION_INVITATION_UNAFFILIATED_MULTIPLE_EMAIL_TEMPLATE_NAME.value
+
     email_dict = common_mailer.process(
         org_id=None,
         recipients=email_msg.get("emailAddresses"),
@@ -462,6 +466,8 @@ def handle_unaffiliated_email_invitation(message_type, email_msg):
         logo_url=logo_url,
         business_name=business_name,
         business_identifier=business_identifier,
+        business_count=business_count,
+        email_address=email_msg.get("emailAddresses"),
         context_url=context_url,
         expiry_date=display_date,
     )

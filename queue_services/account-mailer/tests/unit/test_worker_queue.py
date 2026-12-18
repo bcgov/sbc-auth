@@ -866,6 +866,28 @@ def test_unaffiliated_email_invitation_uses_reminder_template(app, session, clie
     assert "**Need Help?**" in email_body
 
 
+def test_unaffiliated_email_invitation_uses_multiple_template(app, session, client):
+    """Assert that an invitation covering more than one business renders the multiple-companies template."""
+    mail_details = {
+        "emailAddresses": "test@test.com",
+        "businessCount": 3,
+        "token": "ABC123",
+        "contextUrl": "https://localhost.com?preset=bcscUser&token=ABC123",
+        "expiryDate": f"{datetime(2026, 4, 16, 12, 0, 0)}",
+        "isReminder": False,
+    }
+    email = _send_unaffiliated_email_invitation(client, mail_details)
+
+    assert email.get("recipients") == "test@test.com"
+    assert email.get("content").get("subject") == SubjectType.AFFILIATION_INVITATION_UNAFFILIATED_EMAIL.value
+    email_body = email.get("content").get("body")
+    assert "# Managing your companies and access to the BC Business Registry" in email_body
+    assert "**3** companies associated with **test@test.com**" in email_body
+    assert "https://localhost.com?preset=bcscUser&amp;token=ABC123" in email_body
+    assert "April 16, 2026" in email_body
+    assert UNAFFILIATED_EMAIL_ONLY_TEXT not in email_body
+
+
 def test_affiliation_confirmation_email(app, session, client):
     """Assert that unaffiliated email invitation uses context_url and completion_date from message data."""
     context_url = "https://localhost.com/login"
