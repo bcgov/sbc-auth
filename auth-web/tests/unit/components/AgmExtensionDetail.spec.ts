@@ -18,7 +18,7 @@ describe('AgmExtensionDetail component', () => {
   })
 
   const rows = () => wrapper.findAll('section').wrappers.map(section => [
-    section.find('label').text(),
+    section.find('.row-label').text(),
     section.find('.col-sm-9').text()
   ])
 

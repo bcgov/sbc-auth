@@ -181,7 +181,7 @@ export default defineComponent({
   },
 
   /** Intercepts route change (but not page unloads). */
-  async beforeRouteLeave (to, from, next) {
+  beforeRouteLeave (to, from, next) {
     if (this.haveUnsavedChanges) {
       alert('You have unsaved changes. Please cancel or submit this review instead.')
     } else {

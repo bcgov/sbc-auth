@@ -50,7 +50,7 @@
         sm="3"
         class="pr-4"
       >
-        <label class="font-weight-bold">Decision</label>
+        <span class="row-label font-weight-bold">Decision</span>
       </v-col>
 
       <v-col
@@ -318,7 +318,8 @@ export default defineComponent({
   font-size: $px-16;
   color: $gray7;
 
-  label {
+  label,
+  .row-label {
     color: $gray9;
   }
 }

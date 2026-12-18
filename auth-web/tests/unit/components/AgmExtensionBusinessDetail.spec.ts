@@ -35,7 +35,7 @@ describe('AgmExtensionBusinessDetail component', () => {
   it('renders the business as it is now', () => {
     wrapper = mountComponent({ review, business })
 
-    const labels = wrapper.findAll('label').wrappers.map(label => label.text())
+    const labels = wrapper.findAll('.row-label').wrappers.map(label => label.text())
     expect(labels).toEqual([
       'Business Name', 'Incorporation Number', 'Business in Good Standing', 'Incorporation Date'
     ])

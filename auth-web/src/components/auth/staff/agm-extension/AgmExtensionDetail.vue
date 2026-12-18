@@ -14,7 +14,7 @@
           sm="3"
           class="pr-4"
         >
-          <label>{{ row.label }}</label>
+          <span class="row-label">{{ row.label }}</span>
         </v-col>
         <v-col
           cols="12"
@@ -105,7 +105,7 @@ export default defineComponent({
   color: $gray7;
   padding: 2rem 1.5rem;
 
-  label {
+  .row-label {
     color: $gray9;
     font-weight: bold;
   }

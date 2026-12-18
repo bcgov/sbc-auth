@@ -11,7 +11,7 @@
           sm="3"
           class="pr-4"
         >
-          <label>Business Name</label>
+          <span class="row-label">Business Name</span>
         </v-col>
         <v-col
           cols="12"
@@ -33,7 +33,7 @@
           sm="3"
           class="pr-4"
         >
-          <label>Incorporation Number</label>
+          <span class="row-label">Incorporation Number</span>
         </v-col>
         <v-col
           cols="12"
@@ -55,7 +55,7 @@
           sm="3"
           class="pr-4"
         >
-          <label>Business in Good Standing</label>
+          <span class="row-label">Business in Good Standing</span>
         </v-col>
         <v-col
           cols="12"
@@ -77,7 +77,7 @@
           sm="3"
           class="pr-4"
         >
-          <label>Incorporation Date</label>
+          <span class="row-label">Incorporation Date</span>
         </v-col>
         <v-col
           cols="12"
@@ -143,7 +143,7 @@ export default defineComponent({
   color: $gray7;
   padding: 2rem 1.5rem;
 
-  label {
+  .row-label {
     color: $gray9;
     font-weight: bold;
   }

@@ -177,11 +177,11 @@ export default class BusinessService {
    * @param agmExtensionDate the date (YYYY-MM-DD) staff extend the AGM to, when they pick it themselves
    * @returns a promise to return the data or the axios error response
    */
-  static async submitAgmExtensionReviewResult (
+  static submitAgmExtensionReviewResult (
     reviewId: number, status: ReviewStatus, comment?: string, agmExtensionDate?: string
   ): Promise<any> {
     // safety check
-    if (!reviewId || !status) throw new Error('Invalid parameters')
+    if (!reviewId || !status) return Promise.reject(new Error('Invalid parameters'))
 
     const data = {
       status,
