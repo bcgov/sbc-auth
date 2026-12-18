@@ -17,12 +17,14 @@
           You now have <strong>${{ creditBalance.toFixed(2) }} remaining credit</strong> in your account.
         </p>
       </template>
-      <template v-else>
-        <p class="mb-6">
-          Transaction will be completed when payment is received in full.
-          Online Banking payment methods can expect between <strong>2-5 days</strong> for your payment.
-        </p>
-      </template>
+      <p
+        v-if="!overCredit"
+        class="mb-6"
+      >
+        <strong>Must be paid by {{ paymentDueDate }}</strong><br>
+        We must receive your full payment by this date or this transaction will be cancelled.
+        Online banking payments can take 2 to 5 days to arrive.
+      </p>
       <div
         v-if="!overCredit"
         class="mb-1"
@@ -58,6 +60,7 @@
 
 <script lang="ts">
 import { defineComponent, onMounted, reactive, toRefs, watch } from '@vue/composition-api'
+import CommonUtils from '@/util/common-util'
 
 export default defineComponent({
   name: 'PayWithOnlineBanking',
@@ -81,7 +84,8 @@ export default defineComponent({
       creditBalance: 0,
       partialCredit: false,
       credit: 0,
-      originalAmount: 0
+      originalAmount: 0,
+      paymentDueDate: ''
     })
 
     const updateOnlineBankingData = () => {
@@ -93,6 +97,7 @@ export default defineComponent({
       state.creditBalance = props.onlineBankingData?.creditBalance || 0
       state.credit = props.onlineBankingData?.credit || 0
       state.originalAmount = props.onlineBankingData?.originalAmount || 0
+      state.paymentDueDate = CommonUtils.formatUtcToPacificDate(props.onlineBankingData?.overdueDate, 'MMMM D, YYYY')
     }
 
     watch(() => props.onlineBankingData, updateOnlineBankingData, { deep: true })

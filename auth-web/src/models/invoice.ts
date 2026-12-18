@@ -28,6 +28,7 @@ export interface Invoice {
   statusCode: string
   total: number
   isOnlineBankingAllowed?: boolean
+  overdueDate?: string
   paymentDate?: string
   refundDate?: string
 }
