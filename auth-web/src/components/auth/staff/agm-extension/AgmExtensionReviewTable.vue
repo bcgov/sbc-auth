@@ -286,7 +286,7 @@ function getIndexedTag (tag: string, index: number): string {
 export default defineComponent({
   name: 'AgmExtensionReviewTable',
   components: { DatePicker },
-  setup () {
+  setup (props, { root }) {
     const { t } = useI18n()
 
     // columns the reviews API can sort by
@@ -399,10 +399,8 @@ export default defineComponent({
       return status === ReviewStatus.AWAITING_REVIEW ? 'Review' : 'Open'
     }
 
-    // the staff review page is in the corps app
     function view (review: ContinuationReviewIF) {
-      const corpsUrl = ConfigHelper.getBusinessCorpsUrl().replace(/\/$/, '') // remove the slash at the end
-      window.location.assign(`${corpsUrl}/agm-extension/${review.businessIdentifier}/${review.filingId}`)
+      root.$router.push(`/staff/agm-extension-review/${review.id}`)
     }
 
     function clearSearchParams () {

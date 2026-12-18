@@ -28,6 +28,11 @@ export const StaffDashboardBreadcrumb: BreadcrumbIF = {
   href: `${sessionStorage.getItem('AUTH_WEB_URL')}/staff/dashboard/active`
 }
 
+export const AgmExtensionReviewBreadcrumb: BreadcrumbIF = {
+  text: 'AGM Extension Request',
+  to: { name: 'AgmExtensionReview' }
+}
+
 export const CreatAccountBreadcrumb: BreadcrumbIF = {
   text: 'Create Account',
   to: { name: 'chooseauthmethodview' }
