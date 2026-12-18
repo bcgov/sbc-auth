@@ -170,6 +170,30 @@ export default class BusinessService {
   }
 
   /**
+   * Submits an AGM extension review result.
+   * @param reviewId the review id
+   * @param status the review status
+   * @param comment the decline reason, when the request is declined
+   * @param agmExtensionDate the date (YYYY-MM-DD) staff extend the AGM to, when they pick it themselves
+   * @returns a promise to return the data or the axios error response
+   */
+  static submitAgmExtensionReviewResult (
+    reviewId: number, status: ReviewStatus, comment?: string, agmExtensionDate?: string
+  ): Promise<any> {
+    // safety check
+    if (!reviewId || !status) return Promise.reject(new Error('Invalid parameters'))
+
+    const data = {
+      status,
+      ...(comment && { comment }),
+      ...(agmExtensionDate && { agmExtensionDate })
+    }
+    const url = `${ConfigHelper.getLegalAPIV2Url()}/admin/reviews/${reviewId}`
+
+    return axios.post(url, data)
+  }
+
+  /**
    * Whether the document key is a DRS key (eg, "CORP-DS0100001003")
    * vs a legacy Minio key (a UUID).
    * @param key the document key
