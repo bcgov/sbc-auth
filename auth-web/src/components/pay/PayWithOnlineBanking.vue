@@ -5,14 +5,6 @@
         Transaction Amount: <span class="ml-2">${{ originalAmount.toFixed(2) }}</span><br>
         Balance Due: <span class="ml-2">${{ totalBalanceDue.toFixed(2) }}</span>
       </h2>
-      <p
-        v-if="paymentDueDate && !overCredit"
-        class="mb-6"
-      >
-        <strong>Must be paid by {{ paymentDueDate }}.</strong>
-        We must receive your full payment by this date, or this transaction will be cancelled.
-        Online banking payments can take 2 to 5 days to arrive.
-      </p>
       <template v-if="overCredit">
         <p class="mb-6">
           Transaction will be completed with your account credit.<br>
@@ -25,12 +17,14 @@
           You now have <strong>${{ creditBalance.toFixed(2) }} remaining credit</strong> in your account.
         </p>
       </template>
-      <template v-else>
-        <p class="mb-6">
-          Transaction will be completed when payment is received in full.
-          Online Banking payment methods can expect between <strong>2-5 days</strong> for your payment.
-        </p>
-      </template>
+      <p
+        v-if="!overCredit"
+        class="mb-6"
+      >
+        <strong>Must be paid by {{ paymentDueDate }}</strong><br>
+        We must receive your full payment by this date or this transaction will be cancelled.
+        Online banking payments can take 2 to 5 days to arrive.
+      </p>
       <div
         v-if="!overCredit"
         class="mb-1"
@@ -103,7 +97,6 @@ export default defineComponent({
       state.creditBalance = props.onlineBankingData?.creditBalance || 0
       state.credit = props.onlineBankingData?.credit || 0
       state.originalAmount = props.onlineBankingData?.originalAmount || 0
-      // overdueDate is UTC; pay sets it to 23:59:59 Pacific on the due date.
       state.paymentDueDate = CommonUtils.formatUtcToPacificDate(props.onlineBankingData?.overdueDate, 'MMMM D, YYYY')
     }
 
