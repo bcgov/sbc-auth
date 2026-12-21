@@ -222,8 +222,8 @@ describe('PayWithOnlineBanking.vue', () => {
       expect(wrapper.vm.overCredit).toBe(false)
       expect(wrapper.vm.partialCredit).toBe(false)
       expect(wrapper.vm.originalAmount).toBe(100.00)
-      expectTextContains(wrapper, 'Transaction will be completed when payment is received in full')
-      expectTextContains(wrapper, '2-5 days')
+      expectTextContains(wrapper, 'Must be paid by')
+      expectTextContains(wrapper, '2 to 5 days')
       expectTextContains(wrapper, '$100.00')
     })
 
@@ -302,6 +302,36 @@ describe('PayWithOnlineBanking.vue', () => {
       expect(wrapper.vm.payeeName).toBe('BC Registries')
       expect(wrapper.vm.originalAmount).toBe(50.00)
       expectTextNotContains(wrapper, 'BC Registries')
+    })
+  })
+
+  describe('overdueDate', () => {
+    // 23:59:59 Pacific on Dec 15 (BC is on permanent UTC-7), as pay stores it (UTC, no offset).
+    const overdueDate = '2026-12-16T06:59:59'
+
+    it('should show the Pacific due date in place of the old completion message', async () => {
+      wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate }))
+      await waitForNextTick(wrapper)
+
+      expectTextContains(wrapper, 'Must be paid by December 15, 2026')
+      expectTextContains(wrapper, 'or this transaction will be cancelled')
+      expectTextNotContains(wrapper, 'Transaction will be completed when payment is received in full')
+      expectTextContains(wrapper, 'Submit your payment for the balance due')
+    })
+
+    it('should show the due date with a partial credit', async () => {
+      wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate, partialCredit: true, credit: 30 }))
+      await waitForNextTick(wrapper)
+
+      expectTextContains(wrapper, 'Payment is partially covered with your account credit')
+      expectTextContains(wrapper, 'Must be paid by December 15, 2026')
+    })
+
+    it('should not show the due date when credit covers the invoice', async () => {
+      wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate, overCredit: true, totalBalanceDue: 0 }))
+      await waitForNextTick(wrapper)
+
+      expectTextNotContains(wrapper, 'Must be paid by')
     })
   })
 

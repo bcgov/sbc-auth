@@ -181,7 +181,8 @@ export default defineComponent({
         overCredit: state.overCredit,
         partialCredit: state.partialCredit,
         creditBalance: state.creditBalance,
-        credit: state.credit
+        credit: state.credit,
+        overdueDate: props.paymentCardData?.overdueDate || ''
       }
     }
 
