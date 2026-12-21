@@ -65,7 +65,8 @@ class ApiGateway:
         env = current_app.config.get("ENVIRONMENT_NAME")
         is_system = user_from_context.is_system()
         if not is_system:
-            check_auth(one_of_roles=(ADMIN, STAFF), org_id=org_id)
+            # only the account admin can create api keys
+            check_auth(one_of_roles=(ADMIN,), org_id=org_id)
             # system callers don't go through the UI terms page, so the terms are only enforced for UI users
             if not ApiTermsService.is_latest_accepted(org_id):
                 raise BusinessException(Error.API_TERMS_NOT_ACCEPTED, None)

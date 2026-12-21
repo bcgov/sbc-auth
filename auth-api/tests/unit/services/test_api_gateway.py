@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from flask import current_app
+from werkzeug.exceptions import Forbidden
 
 from auth_api.exceptions import BusinessException
 from auth_api.exceptions.errors import Error
@@ -62,30 +63,32 @@ def _setup_create_key(monkeypatch, claims_roles, member_type=None):
     return org, gateway_post
 
 
-@pytest.mark.parametrize(
-    "claims_roles, member_type",
-    [
-        (["public_user", "account_holder"], "ADMIN"),
-        (["staff", "view_accounts", "manage_accounts"], None),
-    ],
-    ids=["account_holder", "staff"],
-)
-def test_create_key_requires_terms_acceptance(session, monkeypatch, claims_roles, member_type):  # pylint:disable=unused-argument
-    """Assert that account holders and staff can only create a key once the latest API terms are accepted."""
+def test_create_key_requires_terms_acceptance(session, monkeypatch):  # pylint:disable=unused-argument
+    """Assert that the account holder can only create a key once the latest API terms are accepted."""
     document = factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
-    org, gateway_post = _setup_create_key(monkeypatch, claims_roles, member_type)
+    org, gateway_post = _setup_create_key(monkeypatch, ["public_user", "account_holder"], "ADMIN")
 
     with pytest.raises(BusinessException) as exc_info:
         ApiGateway.create_key(org.id, {"keyName": "TEST"})
     assert exc_info.value.code == Error.API_TERMS_NOT_ACCEPTED.name
     gateway_post.assert_not_called()
 
-    # acceptance is admin-only, so record it directly to cover the staff case too
     OrgApiTermsAcceptanceModel(org_id=org.id, version_id=document.version_id).save()
     response = ApiGateway.create_key(org.id, {"keyName": "TEST"})
 
     gateway_post.assert_called_once()
     assert [key["apiKey"] for key in response["consumer"]["consumerKey"]] == ["new-api-key"]
+
+
+def test_create_key_forbidden_for_staff(session, monkeypatch):  # pylint:disable=unused-argument
+    """Assert that staff cannot create a key, even when the account accepted the latest API terms."""
+    document = factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
+    org, gateway_post = _setup_create_key(monkeypatch, ["staff", "view_accounts", "manage_accounts"])
+    OrgApiTermsAcceptanceModel(org_id=org.id, version_id=document.version_id).save()
+
+    with pytest.raises(Forbidden):
+        ApiGateway.create_key(org.id, {"keyName": "TEST"})
+    gateway_post.assert_not_called()
 
 
 def test_create_key_no_terms_document(session, monkeypatch):  # pylint:disable=unused-argument

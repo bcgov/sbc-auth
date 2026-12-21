@@ -3,6 +3,7 @@ import { AccountStatus } from '@/util/constants'
 import { EventBus } from '@/event-bus'
 import ExistingAPIKeys from '@/components/auth/account-settings/advance-settings/ExistingAPIKeys.vue'
 import LaunchDarklyService from 'sbc-common-components/src/services/launchdarkly.services'
+import { MembershipType } from '@/models/Organization'
 import Vue from 'vue'
 import VueRouter from 'vue-router'
 import Vuetify from 'vuetify'
@@ -56,6 +57,8 @@ describe('Account settings ExistingAPIKeys.vue', () => {
       name: 'test org',
       orgStatus: AccountStatus.ACTIVE
     }
+    // only the account admin creates keys
+    orgStore.currentMembership = { membershipTypeCode: MembershipType.Admin } as any
 
     // params that aren't in the path are only kept when navigating to a named route
     wrapperFactory = async (routeParams = {}) => {
@@ -414,10 +417,35 @@ describe('Account settings ExistingAPIKeys.vue', () => {
       mockModals()
     })
 
+    const createKeyButton = () => wrapper.find('[data-test="create-api-key-button"]')
+
     async function clickCreateKey () {
-      wrapper.find('[data-test="create-api-key-button"]').trigger('click')
+      createKeyButton().trigger('click')
       await flushPromises()
     }
+
+    // only the account admin can create keys
+    it.each([
+      [MembershipType.Admin, true],
+      [MembershipType.User, false],
+      [MembershipType.Coordinator, false],
+      [undefined, false]
+    ])('Should show the create key button to a %s member: %s', async (membershipTypeCode, isShown) => {
+      useOrgStore().currentMembership = membershipTypeCode && { membershipTypeCode } as any
+      await Vue.nextTick()
+
+      expect(createKeyButton().exists()).toBe(isShown)
+      expect(wrapper.find('[data-test="confirm-button"]').exists()).toBe(true)
+    })
+
+    it('Should not open the create key form for a non-admin routed back from the terms page', async () => {
+      wrapper.destroy()
+      useOrgStore().currentMembership = { membershipTypeCode: MembershipType.User } as any
+      wrapper = await wrapperFactory({ openCreateKey: 'true' })
+      await flushPromises()
+
+      expect(wrapper.vm.isCreateFormOpen).toBe(false)
+    })
 
     it('Should open the create key form when the latest API terms are accepted', async () => {
       await clickCreateKey()
@@ -427,7 +455,6 @@ describe('Account settings ExistingAPIKeys.vue', () => {
       expect(router.push).not.toHaveBeenCalled()
     })
 
-    const createKeyButton = () => wrapper.find('[data-test="create-api-key-button"]')
     const limitNotice = () => wrapper.find('[data-test="named-key-limit-notice"]')
 
     it('Should show the limit notice instead of the form when the named key limit is reached', async () => {
@@ -489,7 +516,7 @@ describe('Account settings ExistingAPIKeys.vue', () => {
       wrapper.vm.apiKeyList = [...namedKeys(9), ...unnamedKeys(['', null, ''])]
       await Vue.nextTick()
 
-      expect(wrapper.find('[data-test="create-api-key-button"]').attributes('disabled')).toBeFalsy()
+      expect(createKeyButton().attributes('disabled')).toBeFalsy()
       await clickCreateKey()
 
       expect(wrapper.vm.isCreateFormOpen).toBe(true)
