@@ -1,4 +1,5 @@
 import { createLocalVue, mount } from '@vue/test-utils'
+import { AccountStatus } from '@/util/constants'
 import { EventBus } from '@/event-bus'
 import ExistingAPIKeys from '@/components/auth/account-settings/advance-settings/ExistingAPIKeys.vue'
 import LaunchDarklyService from 'sbc-common-components/src/services/launchdarkly.services'
@@ -52,7 +53,8 @@ describe('Account settings ExistingAPIKeys.vue', () => {
     orgStore.getApiTermsStatus = getApiTermsStatus as any
     orgStore.currentOrganization = {
       id: 123,
-      name: 'test org'
+      name: 'test org',
+      orgStatus: AccountStatus.ACTIVE
     }
 
     // params that aren't in the path are only kept when navigating to a named route
@@ -545,6 +547,19 @@ describe('Account settings ExistingAPIKeys.vue', () => {
       expect(wrapper.vm.isCreateFormOpen).toBe(opens)
     })
 
+  // the api only lets active accounts create keys
+  it.each([AccountStatus.SUSPENDED, AccountStatus.NSF_SUSPENDED, AccountStatus.PENDING_STAFF_REVIEW])(
+    'Should hide the create key button and not open the form for a %s account', async (orgStatus) => {
+      vi.spyOn(LaunchDarklyService, 'getFlag').mockReturnValue(true)
+      useOrgStore().currentOrganization.orgStatus = orgStatus
+      wrapper.destroy()
+      wrapper = await wrapperFactory({ openCreateKey: 'true' })
+      await flushPromises()
+
+      expect(wrapper.find('[data-test="create-api-key-button"]').exists()).toBe(false)
+      expect(wrapper.vm.isCreateFormOpen).toBe(false)
+    })
+
   it('Should sort by created date, newest first by default', async () => {
     wrapper.vm.apiKeyList = [1, 2, 3].map(day => ({
       ...consumerKey[0],
@@ -618,6 +633,18 @@ describe('Account settings ExistingAPIKeys.vue', () => {
   it('Should not put the full key in any data-test tag', async () => {
     const tags = wrapper.findAll('[data-test]').wrappers.map(el => el.attributes('data-test'))
     expect(tags.some(tag => tag.includes('mock-api-key-1234'))).toBe(false)
+  })
+
+  it('Should show the not eligible error message when creating a key for an inactive account', async () => {
+    mockModals()
+    const message = 'Account is not eligible for API access. The account must be active.'
+    createOrgApiKey.mockRejectedValue({ response: { data: { code: 'API_ACCESS_NOT_ELIGIBLE', message } } })
+
+    await wrapper.vm.onCreateKey({ apiKeyName: 'key1' })
+
+    expect(wrapper.vm.alertTitle).toBe('Unable to Create API Key')
+    expect(wrapper.vm.alertText).toBe(message)
+    expect(wrapper.vm.$refs.successDialog.open).toHaveBeenCalled()
   })
 
   describe('when the named key limit is reached on create', () => {
