@@ -438,7 +438,7 @@
 <script lang="ts">
 import { AccountStatus, LDFlags } from '@/util/constants'
 import { Action, State } from 'pinia-class'
-import { ApiKey, OrgApiKeysResponse, Organization } from '@/models/Organization'
+import { ApiKey, Member, MembershipType, OrgApiKeysResponse, Organization } from '@/models/Organization'
 import { Component, Mixins } from 'vue-property-decorator'
 import AccountChangeMixin from '@/components/auth/mixins/AccountChangeMixin.vue'
 import { ApiTermsStatus } from '@/models/ApiTermsStatus'
@@ -458,6 +458,7 @@ import { useOrgStore } from '@/stores/org'
 export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
   @State(useOrgStore) readonly currentOrganization!: Organization
   @State(useOrgStore) readonly apiKeysEnvironmentLabel!: string
+  @State(useOrgStore) readonly currentMembership!: Member
   @Action(useOrgStore) readonly getOrgApiKeys!: (orgId: any, all?: boolean) => Promise<Partial<OrgApiKeysResponse>>
   @Action(useOrgStore) readonly createOrgApiKey!: (orgId: any, payload: any) => Promise<any>
   @Action(useOrgStore) readonly revokeOrgApiKeys!: (orgId: any) => Promise<any>
@@ -487,9 +488,11 @@ export default class ExistingAPIKeys extends Mixins(AccountChangeMixin) {
     return LaunchDarklyService.getFlag(LDFlags.EnableCreateApiKey)
   }
 
-  // mirrors the api, only active accounts can create keys
+  // mirrors the api, only the account admin can create keys and only for active accounts
   get isCreateKeyAllowed (): boolean {
-    return this.isCreateApiKeyEnabled && this.currentOrganization?.orgStatus === AccountStatus.ACTIVE
+    return this.isCreateApiKeyEnabled &&
+      this.currentOrganization?.orgStatus === AccountStatus.ACTIVE &&
+      this.currentMembership?.membershipTypeCode === MembershipType.Admin
   }
 
   // counts include revoked keys, as they are listed until deleted

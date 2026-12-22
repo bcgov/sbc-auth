@@ -597,6 +597,24 @@ def test_staff_cannot_accept_api_terms(client, jwt, session, keycloak_mock, mock
     assert OrgApiTermsAcceptanceModel.find_latest_by_org(org_id) is None
 
 
+def test_staff_cannot_create_api_key(client, jwt, session, keycloak_mock, mock_create_payment_settings):  # pylint:disable=unused-argument
+    """Assert that staff cannot create a key, even when the account holder accepted the latest terms."""
+    factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
+    org_id, account_holder_headers = _create_org_as_account_holder(client, jwt)
+    assert _post_terms(client, org_id, account_holder_headers, {"versionId": "k01"}).status_code == HTTPStatus.CREATED
+    staff_claims = {**TestJwtClaims.staff_manage_accounts_role, "sub": _STAFF_SUB, "idp_userid": _STAFF_SUB}
+    headers = factory_auth_header(jwt=jwt, claims=staff_claims)
+    client.post("/api/v1/users", headers=headers, content_type="application/json")
+
+    rv = client.post(
+        f"/api/v1/orgs/{org_id}/api-keys",
+        headers=headers,
+        content_type="application/json",
+        data=json.dumps({"apiKeyName": "TEST"}),
+    )
+    assert rv.status_code == HTTPStatus.UNAUTHORIZED
+
+
 @pytest.mark.parametrize(
     "payload",
     [{}, {"versionId": ""}, {"versionId": 1}, {"versionId": "k01", "other": "value"}],
