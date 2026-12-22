@@ -63,8 +63,7 @@ class ApiGateway:
         current_app.logger.debug("<create_key ")
         user_from_context: UserContext = kwargs["user_context"]
         env = current_app.config.get("ENVIRONMENT_NAME")
-        is_system = user_from_context.is_system()
-        if not is_system:
+        if not user_from_context.is_system():
             # only the account admin can create api keys
             check_auth(one_of_roles=(ADMIN,), org_id=org_id)
             # system callers don't go through the UI terms page, so the terms are only enforced for UI users
@@ -73,8 +72,8 @@ class ApiGateway:
         org: OrgModel = OrgModel.find_by_id(org_id)
         if not org:
             raise BusinessException(Error.DATA_NOT_FOUND, None)
-        # only active accounts can create api keys (skipped for system callers)
-        if not is_system and org.status_code != OrgStatus.ACTIVE.value:
+        # only active accounts can have api keys created, this applies to system callers too
+        if org.status_code != OrgStatus.ACTIVE.value:
             raise BusinessException(Error.API_ACCESS_NOT_ELIGIBLE, None)
         # accept keyName (deprecated) for existing callers
         name = request_json.get("apiKeyName") or request_json.get("keyName")

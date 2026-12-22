@@ -196,11 +196,13 @@ def test_create_key_inactive_account(session, monkeypatch):  # pylint:disable=un
     gateway_post.assert_not_called()
 
 
-def test_create_key_active_check_skipped_for_system(session, monkeypatch):  # pylint:disable=unused-argument
-    """Assert that the active account check is skipped for system callers."""
+def test_create_key_inactive_account_for_system(session, monkeypatch):  # pylint:disable=unused-argument
+    """Assert that system callers can't create a key for an inactive org."""
     org, gateway_post = _setup_terms_accepted(monkeypatch, claims_roles=("system",))
     _suspend(org)
 
-    ApiGateway.create_key(org.id, {"keyName": "TEST"})
+    with pytest.raises(BusinessException) as exc_info:
+        ApiGateway.create_key(org.id, {"keyName": "TEST"})
 
-    gateway_post.assert_called_once()
+    assert exc_info.value.code == Error.API_ACCESS_NOT_ELIGIBLE.name
+    gateway_post.assert_not_called()
