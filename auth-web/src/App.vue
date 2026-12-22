@@ -100,6 +100,7 @@ import SbcHeader from 'sbc-common-components/src/components/SbcHeader.vue'
 import SbcLoader from 'sbc-common-components/src/components/SbcLoader.vue'
 import { appendAccountId } from 'sbc-common-components/src/util/common-util'
 import { useAuthStore } from 'sbc-common-components/src/stores'
+import { useLaunchDarklyStore } from '@/stores/launchdarkly'
 
 @Component({
   components: {
@@ -188,6 +189,7 @@ export default class App extends Mixins(NextPageMixin) {
 
   async completeAccountSwitch () {
     await this.syncUser()
+    await useLaunchDarklyStore().init()
     this.showLoading = false
     this.toastType = 'primary'
     this.toastIcon = ''
@@ -241,6 +243,7 @@ export default class App extends Mixins(NextPageMixin) {
         }
         this.loadUserInfo()
         await this.syncUser()
+        await useLaunchDarklyStore().init()
       } catch (e) {
         // eslint-disable-next-line no-console
         console.log('App.vue.setup Errors: ' + e)
