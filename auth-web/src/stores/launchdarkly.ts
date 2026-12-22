@@ -59,6 +59,10 @@ function currentAccount (): UserSettings | null {
   return JSON.parse(ConfigHelper.getFromSession(SessionStorageKeys.CurrentAccount) || 'null')
 }
 
+function currentContext (): LDMultiKindContext | null {
+  return createLdContext(KeyCloakService.getUserInfo(), currentAccount())
+}
+
 export const useLaunchDarklyStore = defineStore('launchdarkly', () => {
   // Do not put the SDK client in reactive() — Vue 2 will wrap it and break identify().
   let ldClient: LDClient | null = null
@@ -72,10 +76,6 @@ export const useLaunchDarklyStore = defineStore('launchdarkly', () => {
     state.ldInitialized = true
     // Keep sbc-common-components LaunchDarklyService.getFlag() working.
     ConfigHelper.addToSession(SessionStorageKeys.LaunchDarklyFlags, JSON.stringify(state.ldFlagSet))
-  }
-
-  function currentContext (): LDMultiKindContext | null {
-    return createLdContext(KeyCloakService.getUserInfo(), currentAccount())
   }
 
   async function updateUserContext (): Promise<void> {
