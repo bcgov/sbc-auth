@@ -1,6 +1,6 @@
 {
   "name": "auth-web",
-  "version": "3.2.5",
+  "version": "3.2.6",
   "appName": "Auth Web",
   "sbcName": "SBC Common Components",
   "private": true,
@@ -34,6 +34,7 @@
     "http-status-codes": "^2.1.4",
     "js-base64": "^3.7.5",
     "keycloak-js": "^9.0.3",
+    "launchdarkly-js-client-sdk": "^3.9.7",
     "lodash.isdate": "^4.0.1",
     "mime-types": "^2.1.27",
     "moment": "^2.31.0",
