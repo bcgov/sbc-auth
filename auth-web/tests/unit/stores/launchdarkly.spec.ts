@@ -63,10 +63,11 @@ describe('createLdContext', () => {
 describe('useLaunchDarklyStore', () => {
   const originalXhr = window.XMLHttpRequest
   let requestUrls: string[] = []
+  let flagValue = true
 
   class FakeXhr {
     status = 200
-    responseText = JSON.stringify({ 'enable-create-api-key': { value: true, version: 1 } })
+    get responseText () { return JSON.stringify({ 'enable-create-api-key': { value: flagValue, version: 1 } }) }
     withCredentials = false
     private onLoad: () => void
     open (method: string, url: string) { requestUrls.push(url) }
@@ -87,6 +88,7 @@ describe('useLaunchDarklyStore', () => {
 
   beforeEach(() => {
     requestUrls = []
+    flagValue = true
     window.XMLHttpRequest = FakeXhr as any
     vi.spyOn(ConfigHelper, 'getLdClientId').mockReturnValue('test-client-id')
   })
@@ -110,6 +112,18 @@ describe('useLaunchDarklyStore', () => {
       user: { key: user.keycloakGuid, email: user.email }
     })
     expect(LaunchDarklyService.getFlag('enable-create-api-key')).toBe(true)
+  })
+
+  it('reports whether switching accounts changed any flag', async () => {
+    vi.spyOn(KeyCloakService, 'getUserInfo').mockReturnValue(user as any)
+    sessionStorage.setItem('CURRENT_ACCOUNT', JSON.stringify(account))
+    await useLaunchDarklyStore().init()
+
+    sessionStorage.setItem('CURRENT_ACCOUNT', JSON.stringify({ ...account, id: '2222' }))
+    flagValue = false
+    expect(await useLaunchDarklyStore().refreshFlags()).toBe(true)
+    expect(requestedContexts()[1].org.key).toBe('2222')
+    expect(await useLaunchDarklyStore().refreshFlags()).toBe(false)
   })
 
   it('requests anonymous flags when logged out, then identifies the user', async () => {

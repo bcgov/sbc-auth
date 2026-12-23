@@ -76,7 +76,7 @@
       />
     </div>
     <div class="app-body">
-      <router-view />
+      <router-view :key="viewKey" />
     </div>
     <sbc-footer :aboutText="aboutText" />
   </v-app>
@@ -134,6 +134,7 @@ export default class App extends Mixins(NextPageMixin) {
   toastIcon = ''
   toastIconColor = ''
   logoutUrl = ''
+  viewKey = 0
 
   $refs: {
     header: SbcHeader
@@ -189,7 +190,10 @@ export default class App extends Mixins(NextPageMixin) {
 
   async completeAccountSwitch () {
     await this.syncUser()
-    await useLaunchDarklyStore().init()
+    // getFlag() is not reactive, so remount the page when the new account's flags differ
+    if (await useLaunchDarklyStore().refreshFlags()) {
+      this.viewKey++
+    }
     this.showLoading = false
     this.toastType = 'primary'
     this.toastIcon = ''

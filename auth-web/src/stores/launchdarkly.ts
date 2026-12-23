@@ -118,6 +118,13 @@ export const useLaunchDarklyStore = defineStore('launchdarkly', () => {
     }
   }
 
+  // Returns true when re-identifying changed any flag value.
+  async function refreshFlags (): Promise<boolean> {
+    const previousFlags = JSON.stringify(state.ldFlagSet)
+    await init()
+    return JSON.stringify(state.ldFlagSet) !== previousFlags
+  }
+
   function $reset () {
     ldClient = null
     state.ldInitialized = false
@@ -127,6 +134,7 @@ export const useLaunchDarklyStore = defineStore('launchdarkly', () => {
   return {
     ...toRefs(state),
     init,
+    refreshFlags,
     updateUserContext,
     $reset
   }
