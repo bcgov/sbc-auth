@@ -722,7 +722,7 @@ def test_existing_api_client_authorized_without_terms_acceptance(
 ):  # pylint:disable=unused-argument
     """Assert that an API client's calls are authorized without accepting the terms."""
     factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
-    
+
     org_id, _ = _create_org_as_account_holder(client, jwt)
     factory_product_model(org_id, product_code="PPR")
 
