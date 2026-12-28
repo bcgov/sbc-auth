@@ -206,3 +206,39 @@ def test_create_key_inactive_account_for_system(session, monkeypatch):  # pylint
 
     assert exc_info.value.code == Error.API_ACCESS_NOT_ELIGIBLE.name
     gateway_post.assert_not_called()
+
+
+def test_create_key_system_without_terms_acceptance(session, monkeypatch):  # pylint:disable=unused-argument
+    """Assert that the manual process (a system caller) still issues keys once the terms are published."""
+    factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
+    org, gateway_post = _setup_create_key(monkeypatch, ["system"])
+
+    response = ApiGateway.create_key(org.id, {"keyName": "TEST"})
+
+    gateway_post.assert_called_once()
+    assert [key["apiKey"] for key in response["consumer"]["consumerKey"]] == ["new-api-key"]
+    # the bypass doesn't accept the terms on the account's behalf
+    assert OrgApiTermsAcceptanceModel.find_latest_by_org(org.id) is None
+
+
+def test_new_terms_version_only_blocks_new_keys(session, monkeypatch):  # pylint:disable=unused-argument
+    """Assert that a new terms version blocks new keys until it's accepted, but not the keys already issued."""
+    org, gateway_post = _setup_terms_accepted(monkeypatch)
+    # already having API access doesn't exempt the account
+    org.has_api_access = True
+    org.save()
+    RestService.get.return_value.json.return_value = {
+        "consumer": {"consumerKey": [{"apiKey": "existing-key", "apiKeyName": "Existing", "keyStatus": "approved"}]}
+    }
+    document = factory_document_model("k02", DocumentType.TERMS_OF_USE_API.value, "<p>Updated terms</p>")
+
+    with pytest.raises(BusinessException) as exc_info:
+        ApiGateway.create_key(org.id, {"keyName": "TEST"})
+    assert exc_info.value.code == Error.API_TERMS_NOT_ACCEPTED.name
+    gateway_post.assert_not_called()
+    keys = ApiGateway.get_api_keys(org.id)["consumer"]["consumerKey"]
+    assert [key["apiKey"] for key in keys] == ["existing-key"]
+
+    OrgApiTermsAcceptanceModel(org_id=org.id, version_id=document.version_id).save()
+    ApiGateway.create_key(org.id, {"keyName": "TEST"})
+    gateway_post.assert_called_once()

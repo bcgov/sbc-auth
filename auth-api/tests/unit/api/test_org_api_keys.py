@@ -31,11 +31,19 @@ from sqlalchemy import text
 from auth_api.exceptions.errors import Error
 from auth_api.models.dataclass import Activity
 from auth_api.models.org_api_terms_acceptance import OrgApiTermsAcceptance as OrgApiTermsAcceptanceModel
+from auth_api.models.user import User as UserModel
 from auth_api.services.activity_log_publisher import ActivityLogPublisher
 from auth_api.utils.constants import MAX_NAMED_API_KEYS
 from auth_api.utils.enums import ActivityAction, DocumentType, PaymentAccountStatus
 from tests.utilities.factory_scenarios import TestJwtClaims, TestOrgInfo
-from tests.utilities.factory_utils import factory_auth_header, factory_document_model, factory_membership_model
+from tests.utilities.factory_utils import (
+    factory_affiliation_model,
+    factory_auth_header,
+    factory_document_model,
+    factory_entity_model,
+    factory_membership_model,
+    factory_product_model,
+)
 
 
 def set_random_org_id_sequence(session, org_id):
@@ -699,3 +707,76 @@ def test_create_api_key_invalid_payload(client, jwt, session, keycloak_mock, moc
     # schema errors have no code, unlike the terms check which also returns 400
     assert "code" not in rv.json
 
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/api/v1/orgs/{org_id}/authorizations",
+        "/api/v1/accounts/{org_id}/products/PPR/authorizations",
+        "/api/v1/entities/{business_identifier}/authorizations",
+    ],
+    ids=["account", "product", "business"],
+)
+def test_existing_api_client_authorized_without_terms_acceptance(
+    client, jwt, session, keycloak_mock, mock_create_payment_settings, url
+):  # pylint:disable=unused-argument
+    """Assert that an API client's calls are authorized without accepting the terms."""
+    factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
+    
+    org_id, _ = _create_org_as_account_holder(client, jwt)
+    factory_product_model(org_id, product_code="PPR")
+
+    business = factory_entity_model()
+    factory_affiliation_model(business.id, org_id)
+
+    api_user = UserModel.create_user_for_api_user("api-client", str(uuid.uuid4()))
+    factory_membership_model(api_user.id, org_id)
+
+    claims = TestJwtClaims.get_test_real_user(api_user.keycloak_guid, roles=["account_holder"])
+    # keycloak adds the account id to an API client's token
+    claims["Account-Id"] = str(org_id)
+
+    rv = client.get(
+        url.format(org_id=org_id, business_identifier=business.business_identifier),
+        headers=factory_auth_header(jwt=jwt, claims=claims),
+    )
+
+    assert rv.status_code == HTTPStatus.OK
+    assert rv.json["orgMembership"] == "ADMIN"
+    assert rv.json["roles"]
+
+
+def test_existing_api_keys_managed_without_terms_acceptance(
+    client, jwt, session, keycloak_mock, mock_create_payment_settings, monkeypatch
+):  # pylint:disable=unused-argument
+    """Assert that the account holder can list, revoke and delete existing keys without accepting the terms."""
+    factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
+    org_id, headers = _create_org_as_account_holder(client, jwt)
+    keys_url = f"/api/v1/orgs/{org_id}/api-keys"
+
+    gateway = Mock()
+    gateway.get.return_value.json.return_value = {
+        "consumer": {
+            "consumerKey": [
+                {"apiKey": "approved-key", "keyStatus": "approved"},
+                {"apiKey": "revoked-key", "keyStatus": "revoked"},
+            ]
+        }
+    }
+    monkeypatch.setattr("auth_api.services.api_gateway.RestService", gateway)
+    monkeypatch.setattr(ActivityLogPublisher, "publish_activity", Mock())
+
+    # list
+    rv = client.get(keys_url, headers=headers)
+    assert rv.status_code == HTTPStatus.OK
+    assert [key["apiKey"] for key in rv.json["consumer"]["consumerKey"]] == ["approved-key"]
+
+    # revoke
+    rv = client.patch(f"{keys_url}/approved-key?action=revoke", headers=headers)
+    assert rv.status_code == HTTPStatus.OK
+    gateway.patch.assert_called_once()
+
+    # delete
+    rv = client.delete(f"{keys_url}/revoked-key", headers=headers)
+    assert rv.status_code == HTTPStatus.OK
+    gateway.delete.assert_called_once()
