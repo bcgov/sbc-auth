@@ -17,6 +17,7 @@ import asyncio
 import json
 from collections.abc import Iterable
 from http import HTTPStatus
+from urllib.parse import urlparse
 
 import aiohttp
 import requests
@@ -33,6 +34,7 @@ from auth_api.exceptions import ServiceUnavailableException
 from auth_api.utils.cache import cache
 from auth_api.utils.enums import AuthHeaderType, ContentType
 
+METADATA_IDENTITY_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity"
 RETRY_ADAPTER = HTTPAdapter(max_retries=Retry(total=5, backoff_factor=1, status_forcelist=[404]))
 
 
@@ -64,6 +66,7 @@ class RestService:
 
         safe_headers = headers.copy()
         safe_headers.pop("Authorization", None)
+        safe_headers.pop("X-Serverless-Authorization", None)
         current_app.logger.debug(f"Endpoint : {endpoint}")
         current_app.logger.debug(f"headers : {safe_headers}")
         response = None
@@ -226,6 +229,7 @@ class RestService:
 
         safe_headers = headers.copy()
         safe_headers.pop("Authorization", None)
+        safe_headers.pop("X-Serverless-Authorization", None)
         current_app.logger.debug(f"Endpoint : {endpoint}")
         current_app.logger.debug(f"headers : {safe_headers}")
         session = requests.Session()
@@ -280,6 +284,26 @@ class RestService:
         return auth_response.json().get("access_token")
 
     @staticmethod
+    def get_id_token_header(url: str) -> dict:
+        """Return a cloud run id token header for calling url, empty if it can't be fetched."""
+        parsed = urlparse(url or "")
+        if parsed.scheme != "https":
+            return {}
+        try:
+            # cloud run IAM token from the metadata server, sent next to the keycloak token in Authorization
+            resp = requests.get(
+                METADATA_IDENTITY_URL,
+                params={"audience": f"{parsed.scheme}://{parsed.netloc}"},
+                headers={"Metadata-Flavor": "Google"},
+                timeout=5,
+            )
+            resp.raise_for_status()
+            return {"X-Serverless-Authorization": f"Bearer {resp.text}"}
+        except Exception as err:  # noqa: BLE001 # pylint: disable=broad-except
+            current_app.logger.warning(f"Cloud run id token fetch failed: {err}")
+            return {}
+
+    @staticmethod
     def _generate_headers(content_type, additional_headers, token, auth_header_type):
         """Generate headers."""
         return {
@@ -296,7 +320,9 @@ class RestService:
         # call all urls in parallel
         async with aiohttp.ClientSession() as session:
             fetch_tasks = [
-                asyncio.create_task(session.post(data["url"], json=data["payload"], headers=headers))
+                asyncio.create_task(
+                    session.post(data["url"], json=data["payload"], headers={**headers, **data.get("headers", {})})
+                )
                 for data in call_info
             ]
             tasks = await asyncio.gather(*fetch_tasks, return_exceptions=True)

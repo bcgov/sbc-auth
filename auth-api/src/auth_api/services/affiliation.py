@@ -622,6 +622,11 @@ class Affiliation:
                     "identifiers": identifiers,
                     **search_dict,
                 },
+                "headers": (
+                    RestService.get_id_token_header(url)
+                    if url == current_app.config.get("NAMEX_AFFILIATION_DETAILS_URL")
+                    else {}
+                ),
             }
             for url, identifiers in url_identifiers.items()
         ]
@@ -764,7 +769,12 @@ class Affiliation:
                 config_id="ENTITY_SVC_CLIENT_ID",
                 config_secret="ENTITY_SVC_CLIENT_SECRET",  # noqa: S106
             )
-            get_nr_response = RestService.get(get_nr_url, token=token, skip_404_logging=True)
+            get_nr_response = RestService.get(
+                get_nr_url,
+                token=token,
+                skip_404_logging=True,
+                additional_headers=RestService.get_id_token_header(get_nr_url),
+            )
         except (HTTPError, ServiceUnavailableException) as e:
             current_app.logger.info(e)
             raise BusinessException(Error.DATA_NOT_FOUND, None) from e
