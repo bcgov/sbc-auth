@@ -68,7 +68,7 @@ describe('AgmExtensionReview view', () => {
   let submit: any
 
   const mountView = async (review: any, reviewFiling: any = filing, reviewBusiness: any = business) => {
-    vi.spyOn(BusinessService, 'fetchContinuationReview').mockImplementation((): any => {
+    vi.spyOn(BusinessService, 'fetchReview').mockImplementation((): any => {
       return review ? Promise.resolve(review) : Promise.reject(new Error('not found'))
     })
     vi.spyOn(BusinessService, 'fetchFiling').mockImplementation((): any => {
@@ -108,7 +108,7 @@ describe('AgmExtensionReview view', () => {
     })
 
     it('fetched the review, the filing and the business', () => {
-      expect(BusinessService.fetchContinuationReview).toHaveBeenCalledWith(123)
+      expect(BusinessService.fetchReview).toHaveBeenCalledWith(123)
       expect(BusinessService.fetchFiling).toHaveBeenCalledWith('https://filingLink')
       expect(BusinessService.searchBusiness).toHaveBeenCalledWith('BC0987322')
       expect(wrapper.vm.review).toBeTruthy()
@@ -144,8 +144,9 @@ describe('AgmExtensionReview view', () => {
       expect(vcard.findComponent(AgmExtensionPreviousCorrespondence).exists()).toBe(false)
     })
 
-    it('rendered the actions', () => {
+    it('rendered the actions in their own section below the review', () => {
       const div = wrapper.find('#actions-wrapper')
+      expect(wrapper.find('#agm-extension-review-result-vcard #actions-wrapper').exists()).toBe(false)
       expect(div.find('.cancel-btn').text()).toBe('Cancel')
       expect(div.find('.submit-btn').text()).toContain('Submit')
     })
@@ -235,7 +236,7 @@ describe('AgmExtensionReview view', () => {
     const vcard = wrapper.find('#agm-extension-review-result-vcard')
     expect(vcard.findComponent(AgmExtensionReviewResult).exists()).toBe(true)
     expect(vcard.findComponent(AgmExtensionPreviousCorrespondence).exists()).toBe(true)
-    expect(vcard.find('#actions-wrapper').exists()).toBe(true)
+    expect(wrapper.find('#actions-wrapper').exists()).toBe(true)
 
     // the recorded decline cannot be submitted again
     await wrapper.find('.submit-btn').trigger('click')

@@ -117,38 +117,37 @@
             :filing="filing"
           />
         </template>
-
-        <!-- actions -->
-        <div
-          v-if="isActionable"
-          id="actions-wrapper"
-          class="d-flex justify-end px-6 py-8"
-        >
-          <v-btn
-            class="cancel-btn px-6 font-size-15"
-            large
-            outlined
-            color="primary"
-            :disabled="isSubmitting"
-            @click="onClickCancel()"
-          >
-            <span>Cancel</span>
-          </v-btn>
-
-          <v-btn
-            class="submit-btn px-6 font-size-15 ml-3"
-            large
-            color="primary"
-            :disabled="isSubmitting"
-            :loading="isSubmitting"
-            @click="onClickSubmit()"
-          >
-            <span>Submit</span>
-            <v-icon>mdi-chevron-right</v-icon>
-          </v-btn>
-        </div>
       </v-card>
     </v-container>
+
+    <div
+      v-if="isActionable"
+      id="actions-wrapper"
+      class="d-flex justify-end px-6 py-8"
+    >
+      <v-btn
+        class="cancel-btn px-6 font-size-15"
+        large
+        outlined
+        color="primary"
+        :disabled="isSubmitting"
+        @click="onClickCancel()"
+      >
+        <span>Cancel</span>
+      </v-btn>
+
+      <v-btn
+        class="submit-btn px-6 font-size-15 ml-3"
+        large
+        color="primary"
+        :disabled="isSubmitting"
+        :loading="isSubmitting"
+        @click="onClickSubmit()"
+      >
+        <span>Submit</span>
+        <v-icon>mdi-chevron-right</v-icon>
+      </v-btn>
+    </div>
   </div>
 </template>
 
@@ -288,7 +287,7 @@ export default defineComponent({
       let business: any
 
       state.isLoading = true
-      review = await BusinessService.fetchContinuationReview(+props.reviewId).catch(() => null)
+      review = await BusinessService.fetchReview(+props.reviewId).catch(() => null)
       if (!review) {
         console.log(`Failed to fetch review # ${props.reviewId}`) // eslint-disable-line no-console
       } else if (review.filingLink && review.businessIdentifier) {

@@ -132,11 +132,11 @@ export default class BusinessService {
   }
 
   /**
-   * Fetches a continuation review object.
+   * Fetches a review object (continuation or AGM extension).
    * @param reviewId the review id
    * @returns a promise to return the data or the axios error response
    */
-  static async fetchContinuationReview (reviewId: number): Promise<ContinuationReviewIF> {
+  static async fetchReview (reviewId: number): Promise<ContinuationReviewIF> {
     // safety check
     if (!reviewId) throw new Error('Invalid parameters')
 
@@ -146,7 +146,7 @@ export default class BusinessService {
         const review = response?.data
         if (!review) {
           // eslint-disable-next-line no-console
-          console.log('fetchContinuationReview() error - invalid response =', response)
+          console.log('fetchReview() error - invalid response =', response)
           throw new Error('Invalid API response')
         }
         return review

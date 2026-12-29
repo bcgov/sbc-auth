@@ -23,8 +23,8 @@ describe('ExtraprovincialRegistrationBc component', () => {
   let wrapper: Wrapper<any>
 
   beforeAll(async () => {
-    // mock "fetchContinuationReview" business service
-    vi.spyOn(BusinessService, 'fetchContinuationReview').mockImplementation((): any => {
+    // mock "fetchReview" business service
+    vi.spyOn(BusinessService, 'fetchReview').mockImplementation((): any => {
       return Promise.resolve({
         filingLink: 'https://filingLink',
         status: ReviewStatus.AWAITING_REVIEW

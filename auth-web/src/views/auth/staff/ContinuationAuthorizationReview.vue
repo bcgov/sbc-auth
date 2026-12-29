@@ -301,7 +301,7 @@ export default defineComponent({
       let filing: ContinuationFilingIF
 
       state.isLoading = true
-      review = await BusinessService.fetchContinuationReview(+props.reviewId).catch(() => null)
+      review = await BusinessService.fetchReview(+props.reviewId).catch(() => null)
       if (!review) {
         console.log(`Failed to fetch review # ${props.reviewId}`) // eslint-disable-line no-console
       } else if (review.filingLink) {
