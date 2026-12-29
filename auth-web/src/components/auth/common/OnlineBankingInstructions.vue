@@ -37,7 +37,6 @@ import { defineComponent } from '@vue/composition-api'
 export default defineComponent({
   name: 'OnlineBankingInstructions',
   props: {
-    // CFS account number; empty until Online Banking is the saved payment method.
     paymentIdentifier: {
       type: String,
       default: ''

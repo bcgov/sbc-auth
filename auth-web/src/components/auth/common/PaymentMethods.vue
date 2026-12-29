@@ -296,7 +296,6 @@ export default defineComponent({
       ),
       glInfo: computed(() => orgStore.currentOrgGLInfo),
       currentOrgPADInfo: computed(() => orgStore.currentOrgPADInfo),
-      // Instructions need the CFS number, which exists only once Online Banking is the saved method.
       obPaymentIdentifier: computed(() => {
         if (props.isCreateAccount || props.currentOrgPaymentType !== PaymentTypes.ONLINE_BANKING) return ''
         return orgStore.currentOrgPaymentDetails?.cfsAccount?.cfsAccountNumber || ''

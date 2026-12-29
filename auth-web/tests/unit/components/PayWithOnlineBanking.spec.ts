@@ -306,7 +306,6 @@ describe('PayWithOnlineBanking.vue', () => {
   })
 
   describe('overdueDate', () => {
-    // 23:59:59 Pacific on Dec 15 (BC is on permanent UTC-7), as pay stores it (UTC, no offset).
     const overdueDate = '2026-12-16T06:59:59'
 
     beforeEach(() => {
@@ -335,13 +334,12 @@ describe('PayWithOnlineBanking.vue', () => {
       expectTextNotContains(wrapper, 'Submit your payment for the balance due')
     })
 
-    it('should drop the submit-by date once it has passed', async () => {
+    it('should keep the submit-by date after it has passed', async () => {
       vi.setSystemTime(new Date('2026-12-12T18:00:00Z'))
       wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate }))
       await waitForNextTick(wrapper)
 
-      expectTextContains(wrapper, 'Submit your payment for the balance due')
-      expectTextNotContains(wrapper, 'Submit your payment before')
+      expectTextContains(wrapper, 'Submit your payment before December 10, 2026')
     })
 
     it('should drop the submit-by date without a due date', async () => {

@@ -48,7 +48,6 @@ export const useProductPayment = (props = null, state = null) => {
       icon: 'mdi-currency-usd',
       title: 'Online Banking',
       subtitle: 'Pay for products and services through your financial institution\'s website.',
-      // Rendered by PaymentMethods.vue, which needs the account's CFS number.
       description: '',
       supported: true
     },

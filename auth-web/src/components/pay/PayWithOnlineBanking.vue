@@ -73,11 +73,10 @@ import moment from 'moment'
 
 const SUBMIT_BEFORE_DAYS = 5
 
-// Empty once the submit-by day has passed, so step 5 never shows a past date.
 function submitByDate (overdueDate?: string): string {
   if (!overdueDate) return ''
   const submitBy = moment.utc(overdueDate).subtract(SUBMIT_BEFORE_DAYS, 'days')
-  if (!submitBy.isValid() || submitBy.isBefore(moment())) return ''
+  if (!submitBy.isValid()) return ''
   return CommonUtils.formatUtcToPacificDate(submitBy.format('YYYY-MM-DDTHH:mm:ss'), 'MMMM D, YYYY')
 }
 

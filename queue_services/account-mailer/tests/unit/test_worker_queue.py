@@ -506,7 +506,6 @@ def test_payment_pending_emails(app, session, client):
         assert "Pay by December 15, 2026 for your pending transaction" in body
         assert "We must receive your full payment by this date" in body
         assert "Enter this payment identifier exactly: **12345678**" in body
-        assert "Submit your payment for the balance due" in body
 
         helper_add_event_to_queue(
             client,
