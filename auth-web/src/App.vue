@@ -76,7 +76,7 @@
       />
     </div>
     <div class="app-body">
-      <router-view />
+      <router-view :key="viewKey" />
     </div>
     <sbc-footer :aboutText="aboutText" />
   </v-app>
@@ -100,6 +100,7 @@ import SbcHeader from 'sbc-common-components/src/components/SbcHeader.vue'
 import SbcLoader from 'sbc-common-components/src/components/SbcLoader.vue'
 import { appendAccountId } from 'sbc-common-components/src/util/common-util'
 import { useAuthStore } from 'sbc-common-components/src/stores'
+import { useLaunchDarklyStore } from '@/stores/launchdarkly'
 
 @Component({
   components: {
@@ -133,6 +134,7 @@ export default class App extends Mixins(NextPageMixin) {
   toastIcon = ''
   toastIconColor = ''
   logoutUrl = ''
+  viewKey = 0
 
   $refs: {
     header: SbcHeader
@@ -188,6 +190,10 @@ export default class App extends Mixins(NextPageMixin) {
 
   async completeAccountSwitch () {
     await this.syncUser()
+    // getFlag() is not reactive, so remount the page when the new account's flags differ
+    if (await useLaunchDarklyStore().refreshFlags()) {
+      this.viewKey++
+    }
     this.showLoading = false
     this.toastType = 'primary'
     this.toastIcon = ''
@@ -241,6 +247,7 @@ export default class App extends Mixins(NextPageMixin) {
         }
         this.loadUserInfo()
         await this.syncUser()
+        await useLaunchDarklyStore().init()
       } catch (e) {
         // eslint-disable-next-line no-console
         console.log('App.vue.setup Errors: ' + e)

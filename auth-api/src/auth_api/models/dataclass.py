@@ -222,6 +222,19 @@ class UnaffiliatedEmailInvitationData(Serializable):
     expiry_date: str
     is_reminder: bool = False
 
+
+@dataclass
+class UnaffiliatedBatchEmailInvitationData(Serializable):
+    """Data for sending one unaffiliated email invitation covering multiple businesses to the mailer queue."""
+
+    email_addresses: str
+    business_count: int
+    token: str
+    context_url: str
+    expiry_date: str
+    is_reminder: bool = False
+
+
 @dataclass
 class ConfirmationEmailData(Serializable):
     """Data for sending an affiliation confirmation email to the mailer queue."""

@@ -18,7 +18,7 @@ Test-Suite to ensure that the /affiliationsInvitations endpoint is working as ex
 """
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from http import HTTPStatus
 from unittest.mock import patch
 
@@ -32,7 +32,7 @@ from auth_api.schemas import utils as schema_utils
 from auth_api.services import AffiliationInvitation as AffiliationInvitationService
 from auth_api.services import Entity as EntityService
 from auth_api.services.keycloak import KeycloakService
-from auth_api.utils.enums import InvitationStatus
+from auth_api.utils.enums import AffiliationInvitationType, InvitationStatus
 from auth_api.utils.util import mask_email
 from tests.utilities.factory_scenarios import TestContactInfo, TestEntityInfo, TestJwtClaims, TestOrgInfo
 from tests.utilities.factory_utils import factory_affiliation_invitation, factory_auth_header
@@ -1569,3 +1569,112 @@ def test_accept_shared_token_reuses_affiliation_on_same_account(
     refreshed = AffiliationInvitationModel.find_invitation_by_id(already_affiliated.id)
     assert refreshed.invitation_status_code == InvitationStatus.ACCEPTED.value
     assert refreshed.affiliation_id == existing.id
+
+
+def _setup_entity_with_contact_email(client, jwt, business_identifier, contact=TestContactInfo.contact1):
+    """Set up an entity, with a contact using the given contact info (contact=None for no contact)."""
+    headers_entity = factory_auth_header(jwt=jwt, claims=TestJwtClaims.passcode)
+    entity_info = {**TestEntityInfo.entity_lear_mock, "businessIdentifier": business_identifier}
+    client.post(
+        "/api/v1/entities", data=json.dumps(entity_info), headers=headers_entity, content_type="application/json"
+    )
+    if contact:
+        client.post(
+            f"/api/v1/entities/{business_identifier}/contacts",
+            headers=headers_entity,
+            data=json.dumps(contact),
+            content_type="application/json",
+        )
+    return EntityService.find_by_business_identifier(business_identifier, skip_auth=True)
+
+
+def _post_batch(client, jwt, body):
+    return client.post(
+        "/api/v1/affiliationInvitations/unaffiliated/batch",
+        data=json.dumps(body),
+        headers=factory_auth_header(jwt=jwt, claims=TestJwtClaims.system_role),
+        content_type="application/json",
+    )
+
+
+def test_send_unaffiliated_batch_groups_by_contact_email(
+    client, jwt, session, keycloak_mock, business_mock, mock_service_account_token
+):
+    """Assert one email per contact email, a shared token for multi-business contacts, and a result per identifier."""
+    shared_1 = _setup_entity_with_contact_email(client, jwt, "CP0002301")
+    shared_2 = _setup_entity_with_contact_email(client, jwt, "CP0002302")
+    single = _setup_entity_with_contact_email(client, jwt, "CP0002303", TestContactInfo.contact2)
+    _setup_entity_with_contact_email(client, jwt, "CP0002304", contact=None)
+    affiliated = _setup_entity_with_contact_email(client, jwt, "CP0002305")
+    org_id, _ = _create_bcsc_org(client, jwt)
+    AffiliationModel(org_id=org_id, entity_id=affiliated.identifier).save()
+
+    with patch("auth_api.services.affiliation_invitation.publish_to_mailer") as mock_mailer:
+        rv = _post_batch(
+            client,
+            jwt,
+            {"identifiers": ["CP0002301", "CP0002302", "CP0002303", "CP0002304", "CP0002305", "CP9999999"]},
+        )
+
+    assert rv.status_code == HTTPStatus.OK
+    contact1_email = TestContactInfo.contact1["email"]
+    contact2_email = TestContactInfo.contact2["email"]
+    assert json.loads(rv.data)["results"] == [
+        {"identifier": "CP0002301", "status": "SENT", "recipientEmail": contact1_email},
+        {"identifier": "CP0002302", "status": "SENT", "recipientEmail": contact1_email},
+        {"identifier": "CP0002303", "status": "SENT", "recipientEmail": contact2_email},
+        {"identifier": "CP0002304", "status": "NO_EMAIL"},
+        {"identifier": "CP0002305", "status": "ALREADY_AFFILIATED"},
+        {"identifier": "CP9999999", "status": "NOT_FOUND"},
+    ]
+
+    # One email per contact: the multi-business one carries the count, the single one is the existing email.
+    assert mock_mailer.call_count == 2
+    mailer_data = {call.kwargs["data"]["emailAddresses"]: call.kwargs["data"] for call in mock_mailer.call_args_list}
+    assert mailer_data[contact1_email]["businessCount"] == 2
+    assert mailer_data[contact2_email]["businessIdentifier"] == "CP0002303"
+
+    # The two businesses sharing an email share one token, signed with the first invitation's id.
+    first = AffiliationInvitationModel.find_invitations_by_entity(shared_1.identifier)[0]
+    second = AffiliationInvitationModel.find_invitations_by_entity(shared_2.identifier)[0]
+    assert first.token == second.token
+    assert mailer_data[contact1_email]["contextUrl"].endswith(f"token={first.token}")
+    AffiliationInvitationService.validate_token(first.token, first.id)
+    pending = AffiliationInvitationModel.find_pending_invitations_by_token(
+        first.token, AffiliationInvitationType.UNAFFILIATED_EMAIL.value
+    )
+    assert {invitation.id for invitation in pending} == {first.id, second.id}
+
+    single_invitation = AffiliationInvitationModel.find_invitations_by_entity(single.identifier)[0]
+    assert single_invitation.token != first.token
+
+
+def test_send_unaffiliated_batch_refreshes_existing_invitations(
+    client, jwt, session, keycloak_mock, business_mock, mock_service_account_token
+):
+    """Assert a repeat (reminder) batch refreshes the pending invitations with a new shared token, no duplicates."""
+    entity_1 = _setup_entity_with_contact_email(client, jwt, "CP0002311")
+    entity_2 = _setup_entity_with_contact_email(client, jwt, "CP0002312")
+    identifiers = ["CP0002311", "CP0002312"]
+
+    with patch("auth_api.services.affiliation_invitation.publish_to_mailer"):
+        assert _post_batch(client, jwt, {"identifiers": identifiers}).status_code == HTTPStatus.OK
+    first_token = AffiliationInvitationModel.find_invitations_by_entity(entity_1.identifier)[0].token
+
+    with (
+        freeze_time(datetime.now() + timedelta(seconds=5)),
+        patch("auth_api.services.affiliation_invitation.publish_to_mailer"),
+    ):
+        assert _post_batch(client, jwt, {"identifiers": identifiers, "isReminder": True}).status_code == HTTPStatus.OK
+
+    invitations_1 = AffiliationInvitationModel.find_invitations_by_entity(entity_1.identifier)
+    invitations_2 = AffiliationInvitationModel.find_invitations_by_entity(entity_2.identifier)
+    assert len(invitations_1) == len(invitations_2) == 1
+    assert invitations_1[0].token == invitations_2[0].token != first_token
+    assert invitations_1[0].additional_message.startswith("Reminder:")
+
+
+@pytest.mark.parametrize("body", [{}, {"identifiers": []}, {"identifiers": "CP0002321"}])
+def test_send_unaffiliated_batch_requires_identifier_list(client, jwt, session, keycloak_mock, body):
+    """Assert the batch endpoint rejects a missing, empty or non-list identifiers value."""
+    assert _post_batch(client, jwt, body).status_code == HTTPStatus.BAD_REQUEST

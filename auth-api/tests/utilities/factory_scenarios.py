@@ -253,6 +253,17 @@ class TestJwtClaims(dict, Enum):
         "roles": ["staff", "manage_accounts", "view_accounts"],
     }
 
+    suspend_accounts_role = {
+        "iss": CONFIG.JWT_OIDC_TEST_ISSUER,
+        "sub": "3b6f2c1e-8d4a-4f7b-9c2e-5a1d7e9f0b34",
+        "idp_userid": "3b6f2c1e-8d4a-4f7b-9c2e-5a1d7e9f0b34",
+        "firstname": fake.first_name(),
+        "lastname": fake.last_name(),
+        "preferred_username": fake.user_name(),
+        "realm_access": {"roles": ["suspend_accounts"]},
+        "loginSource": LoginSource.STAFF.value,
+    }
+
     system_role = {
         "iss": CONFIG.JWT_OIDC_TEST_ISSUER,
         "sub": "f7a4a1d3-73a8-4cbc-a40f-bb1145302064",

@@ -98,6 +98,21 @@ def post_affiliation_invitation():
     return response, status
 
 
+@bp.route("/unaffiliated/batch", methods=["POST"])
+@cross_origin(origins="*", methods=["POST"])
+@_jwt.has_one_of_roles([Role.SYSTEM.value])
+def post_unaffiliated_invitations_batch():
+    """Send unaffiliated email invitations for many businesses, one email per contact email."""
+    request_json = request.get_json(silent=True) or {}
+    identifiers = request_json.get("identifiers")
+    if not isinstance(identifiers, list) or not identifiers:
+        return {"message": "Expected a list of 1 or more for 'identifiers'."}, HTTPStatus.BAD_REQUEST
+    results = AffiliationInvitationService.send_unaffiliated_email_invitations(
+        identifiers, is_reminder=request_json.get("isReminder", False)
+    )
+    return {"results": results}, HTTPStatus.OK
+
+
 @bp.route("/unaffiliated/<string:business_identifier>", methods=["POST"])
 @cross_origin(origins="*", methods=["POST"])
 @_jwt.has_one_of_roles([Role.SYSTEM.value])

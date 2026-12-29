@@ -5,7 +5,6 @@ import App from './App.vue'
 import CommonUtils from '@/util/common-util'
 import ConfigHelper from '@/util/config-helper'
 import KeyCloakService from 'sbc-common-components/src/services/keycloak.services'
-import LaunchDarklyService from 'sbc-common-components/src/services/launchdarkly.services'
 // eslint-disable-next-line sort-imports
 import './routes/componentHooks'
 import Vue from 'vue'
@@ -17,6 +16,7 @@ import can from '@/directives/can'
 import displayMode from '@/directives/displayMode'
 import initializeI18n from './plugins/i18n'
 import router from './routes/index'
+import { useLaunchDarklyStore } from '@/stores/launchdarkly'
 import vuetify from './plugins/vuetify'
 
 Vue.use(VueCompositionAPI)
@@ -42,12 +42,12 @@ if (import.meta.env.VUE_APP_GTAG_ID?.trim()) {
  *  Two ways , either reload Vue after we get the settings or load vue after we get the configs..going for second
  */
 ConfigHelper.saveConfigToSessionStorage().then(async () => {
-  // Initializing Launch Darkly services
-  await LaunchDarklyService.init(ConfigHelper.getLdClientId());
   // addressCompleteKey is for canada post address lookup, which is to be used in sbc-common-components
   (<any>window).addressCompleteKey = ConfigHelper.getAddressCompleteKey()
 
   await syncSession()
+  // after syncSession so a logged in user is targeted on first load
+  await useLaunchDarklyStore().init()
   renderVue()
 })
 

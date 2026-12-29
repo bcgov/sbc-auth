@@ -62,6 +62,7 @@ from auth_api.utils.enums import (
     TaskRelationshipType,
     TaskStatus,
 )
+from auth_api.utils.roles import Role
 from tests.conftest import mock_token
 from tests.utilities.factory_scenarios import (
     KeycloakScenario,
@@ -1233,7 +1234,10 @@ def test_patch_org_status(session, monkeypatch, auth_mock):  # pylint:disable=un
     org = factory_org_service()
     user = factory_user_model_with_contact()
     token_info = TestJwtClaims.get_test_user(
-        sub=user.keycloak_guid, source=LoginSource.BCEID.value, idp_userid=user.idp_userid
+        sub=user.keycloak_guid,
+        source=LoginSource.STAFF.value,
+        idp_userid=user.idp_userid,
+        roles=[Role.STAFF.value, Role.STAFF_MANAGE_ACCOUNTS.value],
     )
     patch_token_info(token_info, monkeypatch)
 
@@ -1280,7 +1284,11 @@ def test_patch_org_access_type(session, monkeypatch):  # pylint:disable=unused-a
     """Assert that an Org access type can be updated."""
     org = factory_org_service()
     user = factory_user_model_with_contact()
-    token_info = TestJwtClaims.get_test_user(sub=user.keycloak_guid, source=LoginSource.BCEID.value)
+    token_info = TestJwtClaims.get_test_user(
+        sub=user.keycloak_guid,
+        source=LoginSource.STAFF.value,
+        roles=[Role.STAFF.value, Role.STAFF_MANAGE_ACCOUNTS.value],
+    )
     patch_token_info(token_info, monkeypatch)
 
     # Validate and update org status

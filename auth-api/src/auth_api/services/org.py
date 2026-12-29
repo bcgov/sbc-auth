@@ -1227,10 +1227,18 @@ class Org:  # pylint: disable=too-many-public-methods
         current_app.logger.debug("change_org_api_access>")
         return Org(org_model)
 
-    def patch_org(self, action: str = None, request_json: dict[str, any] = None):
+    @user_context
+    def patch_org(self, action: str = None, request_json: dict[str, any] = None, **kwargs):
         """Update Org."""
+        user_from_context: UserContext = kwargs["user_context"]
         if (patch_action := PatchActions.from_value(action)) is None:
             raise BusinessException(Error.PATCH_INVALID_ACTION, None)
+
+        allowed_roles = (Role.SYSTEM.value, Role.STAFF_MANAGE_ACCOUNTS.value)
+        if patch_action == PatchActions.UPDATE_STATUS and request_json.get("statusCode") == OrgStatus.SUSPENDED.value:
+            allowed_roles = (*allowed_roles, Role.STAFF_SUSPEND_ACCOUNTS.value)
+        if not any(user_from_context.has_role(role) for role in allowed_roles):
+            raise BusinessException(Error.NOT_AUTHORIZED_TO_PERFORM_THIS_ACTION, None)
 
         if patch_action == PatchActions.UPDATE_STATUS:
             status_code = request_json.get("statusCode", None)

@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from flask import current_app
+from werkzeug.exceptions import Forbidden
 
 from auth_api.exceptions import BusinessException
 from auth_api.exceptions.errors import Error
@@ -13,7 +14,7 @@ from auth_api.services.api_gateway import ApiGateway
 from auth_api.services.keycloak import KeycloakService
 from auth_api.services.rest_service import RestService
 from auth_api.utils.constants import MAX_NAMED_API_KEYS
-from auth_api.utils.enums import DocumentType
+from auth_api.utils.enums import DocumentType, OrgStatus
 from tests.utilities.factory_scenarios import TestUserInfo
 from tests.utilities.factory_utils import (
     factory_document_model,
@@ -62,30 +63,32 @@ def _setup_create_key(monkeypatch, claims_roles, member_type=None):
     return org, gateway_post
 
 
-@pytest.mark.parametrize(
-    "claims_roles, member_type",
-    [
-        (["public_user", "account_holder"], "ADMIN"),
-        (["staff", "view_accounts", "manage_accounts"], None),
-    ],
-    ids=["account_holder", "staff"],
-)
-def test_create_key_requires_terms_acceptance(session, monkeypatch, claims_roles, member_type):  # pylint:disable=unused-argument
-    """Assert that account holders and staff can only create a key once the latest API terms are accepted."""
+def test_create_key_requires_terms_acceptance(session, monkeypatch):  # pylint:disable=unused-argument
+    """Assert that the account holder can only create a key once the latest API terms are accepted."""
     document = factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
-    org, gateway_post = _setup_create_key(monkeypatch, claims_roles, member_type)
+    org, gateway_post = _setup_create_key(monkeypatch, ["public_user", "account_holder"], "ADMIN")
 
     with pytest.raises(BusinessException) as exc_info:
         ApiGateway.create_key(org.id, {"keyName": "TEST"})
     assert exc_info.value.code == Error.API_TERMS_NOT_ACCEPTED.name
     gateway_post.assert_not_called()
 
-    # acceptance is admin-only, so record it directly to cover the staff case too
     OrgApiTermsAcceptanceModel(org_id=org.id, version_id=document.version_id).save()
     response = ApiGateway.create_key(org.id, {"keyName": "TEST"})
 
     gateway_post.assert_called_once()
     assert [key["apiKey"] for key in response["consumer"]["consumerKey"]] == ["new-api-key"]
+
+
+def test_create_key_forbidden_for_staff(session, monkeypatch):  # pylint:disable=unused-argument
+    """Assert that staff cannot create a key, even when the account accepted the latest API terms."""
+    document = factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
+    org, gateway_post = _setup_create_key(monkeypatch, ["staff", "view_accounts", "manage_accounts"])
+    OrgApiTermsAcceptanceModel(org_id=org.id, version_id=document.version_id).save()
+
+    with pytest.raises(Forbidden):
+        ApiGateway.create_key(org.id, {"keyName": "TEST"})
+    gateway_post.assert_not_called()
 
 
 def test_create_key_no_terms_document(session, monkeypatch):  # pylint:disable=unused-argument
@@ -155,4 +158,51 @@ def test_create_key_named_limit_reached(session, monkeypatch):  # pylint:disable
         ApiGateway.create_key(org.id, {"apiKeyName": "Eleventh"})
 
     assert exc_info.value.code == Error.API_KEY_NAMED_LIMIT_REACHED.name
+    gateway_post.assert_not_called()
+
+
+
+def _setup_terms_accepted(monkeypatch, claims_roles=("public_user", "account_holder")):
+    """Set up api key creation for an account holder who accepted the terms."""
+    document = factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
+    org, gateway_post = _setup_create_key(monkeypatch, list(claims_roles), "ADMIN")
+    OrgApiTermsAcceptanceModel(org_id=org.id, version_id=document.version_id).save()
+    return org, gateway_post
+
+
+def _suspend(org):
+    org.status_code = OrgStatus.SUSPENDED.value
+    org.save()
+
+
+def test_create_key_active_account(session, monkeypatch):  # pylint:disable=unused-argument
+    """Assert a key is created for an active org."""
+    org, gateway_post = _setup_terms_accepted(monkeypatch)
+
+    ApiGateway.create_key(org.id, {"keyName": "TEST"})
+
+    gateway_post.assert_called_once()
+
+
+def test_create_key_inactive_account(session, monkeypatch):  # pylint:disable=unused-argument
+    """Assert that a key isn't created for an inactive org."""
+    org, gateway_post = _setup_terms_accepted(monkeypatch)
+    _suspend(org)
+
+    with pytest.raises(BusinessException) as exc_info:
+        ApiGateway.create_key(org.id, {"keyName": "TEST"})
+
+    assert exc_info.value.code == Error.API_ACCESS_NOT_ELIGIBLE.name
+    gateway_post.assert_not_called()
+
+
+def test_create_key_inactive_account_for_system(session, monkeypatch):  # pylint:disable=unused-argument
+    """Assert that system callers can't create a key for an inactive org."""
+    org, gateway_post = _setup_terms_accepted(monkeypatch, claims_roles=("system",))
+    _suspend(org)
+
+    with pytest.raises(BusinessException) as exc_info:
+        ApiGateway.create_key(org.id, {"keyName": "TEST"})
+
+    assert exc_info.value.code == Error.API_ACCESS_NOT_ELIGIBLE.name
     gateway_post.assert_not_called()
