@@ -1,5 +1,6 @@
 import { Account, PaymentTypes } from '@/util/constants'
 import { createLocalVue, mount } from '@vue/test-utils'
+import OnlineBankingInstructions from '@/components/auth/common/OnlineBankingInstructions.vue'
 import PaymentMethods from '@/components/auth/common/PaymentMethods.vue'
 import VueRouter from 'vue-router'
 import Vuetify from 'vuetify'
@@ -129,5 +130,33 @@ describe('PaymentMethods.vue', () => {
     wrapper.find('[data-test="input-user-password"]').setValue('123456789')
     await wrapper.vm.$nextTick()
     expect(wrapper.emitted()).toHaveProperty('emit-bcol-info')
+  })
+
+  describe('Online Banking instructions', () => {
+    const identifier = () => wrapper.findComponent(OnlineBankingInstructions).props('paymentIdentifier')
+
+    it('passes no payment identifier when Online Banking is not the saved method', async () => {
+      useOrgStore().currentOrgPaymentDetails = { cfsAccount: { cfsAccountNumber: '472325' } } as any
+      wrapper = wrapperFactory({
+        currentOrgType: Account.PREMIUM,
+        currentSelectedPaymentMethod: PaymentTypes.ONLINE_BANKING,
+        currentOrgPaymentType: PaymentTypes.PAD
+      })
+      await wrapper.vm.$nextTick()
+
+      expect(identifier()).toBe('')
+    })
+
+    it('passes the CFS number once Online Banking is saved', async () => {
+      useOrgStore().currentOrgPaymentDetails = { cfsAccount: { cfsAccountNumber: '472325' } } as any
+      wrapper = wrapperFactory({
+        currentOrgType: Account.PREMIUM,
+        currentSelectedPaymentMethod: PaymentTypes.ONLINE_BANKING,
+        currentOrgPaymentType: PaymentTypes.ONLINE_BANKING
+      })
+      await wrapper.vm.$nextTick()
+
+      expect(identifier()).toBe('472325')
+    })
   })
 })

@@ -491,7 +491,11 @@ def test_payment_pending_emails(app, session, client):
             message_type=QueueMessageTypes.PAYMENT_PENDING.value,
             mail_details=mail_details,
         )
-        assert "Must be paid by" not in mock_send.call_args.args[0].get("content").get("body")
+        body = mock_send.call_args.args[0].get("content").get("body")
+        assert "Pay by" not in body
+        assert "Payment is now due for pending transaction on your account" in body
+        assert "We must receive your full payment by this date" not in body
+        assert "Submit your payment for the balance due" in body
 
         helper_add_event_to_queue(
             client,
@@ -499,8 +503,22 @@ def test_payment_pending_emails(app, session, client):
             mail_details={**mail_details, "paymentDueDate": "December 15, 2026"},
         )
         body = mock_send.call_args.args[0].get("content").get("body")
-        assert "Must be paid by December 15, 2026." in body
+        assert "Pay by December 15, 2026 for your pending transaction" in body
+        assert "We must receive your full payment by this date" in body
+        assert "Enter this payment identifier exactly: **12345678**" in body
         assert "Submit your payment for the balance due" in body
+
+        helper_add_event_to_queue(
+            client,
+            message_type=QueueMessageTypes.PAYMENT_PENDING.value,
+            mail_details={
+                **mail_details,
+                "paymentDueDate": "December 15, 2026",
+                "paymentSubmitByDate": "December 10, 2026",
+            },
+        )
+        body = mock_send.call_args.args[0].get("content").get("body")
+        assert "Submit your payment before December 10, 2026, because payments take time to process." in body
 
 
 def test_passcode_reset_email(app, session, client):

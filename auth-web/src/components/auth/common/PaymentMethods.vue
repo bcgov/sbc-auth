@@ -162,6 +162,13 @@
                   </div>
                 </div>
 
+                <div
+                  v-else-if="(payment.type === paymentTypes.ONLINE_BANKING)"
+                  class="pt-7"
+                >
+                  <OnlineBankingInstructions :paymentIdentifier="obPaymentIdentifier" />
+                </div>
+
                 <!-- Other Payment Types -->
                 <div
                   v-else
@@ -231,6 +238,7 @@ import GLPaymentForm from '@/components/auth/common/GLPaymentForm.vue'
 import LaunchDarklyService from 'sbc-common-components/src/services/launchdarkly.services'
 import LinkedBCOLBanner from '@/components/auth/common/LinkedBCOLBanner.vue'
 import ModalDialog from '@/components/auth/common/ModalDialog.vue'
+import OnlineBankingInstructions from '@/components/auth/common/OnlineBankingInstructions.vue'
 import PADInfoForm from '@/components/auth/common/PADInfoForm.vue'
 import { useDownloader } from '@/composables/downloader'
 import { useOrgStore } from '@/stores/org'
@@ -243,7 +251,8 @@ export default defineComponent({
     PADInfoForm,
     LinkedBCOLBanner,
     GLPaymentForm,
-    ModalDialog
+    ModalDialog,
+    OnlineBankingInstructions
   },
   props: {
     currentOrgType: { default: '' },
@@ -286,7 +295,12 @@ export default defineComponent({
         props.currentOrgPaymentType !== PaymentTypes.BCOL
       ),
       glInfo: computed(() => orgStore.currentOrgGLInfo),
-      currentOrgPADInfo: computed(() => orgStore.currentOrgPADInfo)
+      currentOrgPADInfo: computed(() => orgStore.currentOrgPADInfo),
+      // Instructions need the CFS number, which exists only once Online Banking is the saved method.
+      obPaymentIdentifier: computed(() => {
+        if (props.isCreateAccount || props.currentOrgPaymentType !== PaymentTypes.ONLINE_BANKING) return ''
+        return orgStore.currentOrgPaymentDetails?.cfsAccount?.cfsAccountNumber || ''
+      })
     })
 
     const openBCOnlineDialog = () => {

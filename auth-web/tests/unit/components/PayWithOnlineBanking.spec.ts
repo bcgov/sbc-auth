@@ -23,7 +23,7 @@ describe('PayWithOnlineBanking.vue', () => {
     expectTextContains(wrapper, 'How to pay with online banking:')
     expectTextContains(wrapper, 'Sign in to your financial institution')
     if (includePayee) {
-      expectTextContains(wrapper, 'Enter "BC Registries" as payee')
+      expectTextContains(wrapper, 'Add "BC Registries" as payee')
     }
   }
 
@@ -309,6 +309,15 @@ describe('PayWithOnlineBanking.vue', () => {
     // 23:59:59 Pacific on Dec 15 (BC is on permanent UTC-7), as pay stores it (UTC, no offset).
     const overdueDate = '2026-12-16T06:59:59'
 
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-01T18:00:00Z'))
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
     it('should show the Pacific due date in place of the old completion message', async () => {
       wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate }))
       await waitForNextTick(wrapper)
@@ -316,6 +325,29 @@ describe('PayWithOnlineBanking.vue', () => {
       expectTextContains(wrapper, 'Must be paid by December 15, 2026')
       expectTextContains(wrapper, 'or this transaction will be cancelled')
       expectTextNotContains(wrapper, 'Transaction will be completed when payment is received in full')
+    })
+
+    it('should ask to submit 5 days before the due date', async () => {
+      wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate }))
+      await waitForNextTick(wrapper)
+
+      expectTextContains(wrapper, 'Submit your payment before December 10, 2026, because payments take time to process.')
+      expectTextNotContains(wrapper, 'Submit your payment for the balance due')
+    })
+
+    it('should drop the submit-by date once it has passed', async () => {
+      vi.setSystemTime(new Date('2026-12-12T18:00:00Z'))
+      wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate }))
+      await waitForNextTick(wrapper)
+
+      expectTextContains(wrapper, 'Submit your payment for the balance due')
+      expectTextNotContains(wrapper, 'Submit your payment before')
+    })
+
+    it('should drop the submit-by date without a due date', async () => {
+      wrapper = createOnlineBankingWrapper(createOnlineBankingData({ overdueDate: undefined }))
+      await waitForNextTick(wrapper)
+
       expectTextContains(wrapper, 'Submit your payment for the balance due')
     })
 
@@ -362,7 +394,8 @@ describe('PayWithOnlineBanking.vue', () => {
       await waitForNextTick(wrapper)
 
       expect(wrapper.vm.originalAmount).toBe(200.00)
-      expectTextContains(wrapper, 'Enter this payment identifier as your account number: XYZ789012')
+      expectTextContains(wrapper, 'Make sure this payment identifier is entered exactly: XYZ789012')
+      expectTextContains(wrapper, '(Your bank may label this field \'account number\' or \'customer number\')')
     })
 
     it('should not display cfsAccountId when overCredit is true', async () => {

@@ -47,30 +47,9 @@ export const useProductPayment = (props = null, state = null) => {
       type: PaymentTypes.ONLINE_BANKING,
       icon: 'mdi-currency-usd',
       title: 'Online Banking',
-      subtitle: 'Pay for products and services through your financial institutions website.',
-      description: `
-          <p><strong>Online banking is currently limited to the following institutions:</strong></p>
-          <p>
-            <ul>
-              <li>Bank of Montreal</li>
-              <li>Central 1 Credit Union</li>
-              <li>Coast Capital Savings</li>
-              <li>HSBC</li>
-              <li>Royal Bank of Canada (RBC)</li>
-              <li>Scotiabank</li>
-              <li>TD Canada Trust (TD)</li>
-            </ul>
-          </p>
-          <p>
-            Once your account is created, you can use your account number to add BC Registries as a
-            payee in your financial institution's online banking system to make payments.
-          </p>
-          <p class="mb-0">
-            BC Registries <strong>must receive payment in full</strong> 
-            from your financial institution prior to the release of items purchased through this service. 
-            Receipt of an online banking payment generally takes 3-4 days from when you make the payment with your 
-            financial institution.
-          </p>`,
+      subtitle: 'Pay for products and services through your financial institution\'s website.',
+      // Rendered by PaymentMethods.vue, which needs the account's CFS number.
+      description: '',
       supported: true
     },
     // Only for GOVM clients.
