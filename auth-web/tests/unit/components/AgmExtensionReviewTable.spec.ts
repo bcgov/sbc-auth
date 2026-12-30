@@ -1,13 +1,14 @@
 import { createLocalVue, mount } from '@vue/test-utils'
 import AgmExtensionReviewTable from '@/components/auth/staff/agm-extension/AgmExtensionReviewTable.vue'
 import BusinessService from '@/services/business.services'
-import ConfigHelper from '@/util/config-helper'
 import { SessionStorageKeys } from '@/util/constants'
 import Vue from 'vue'
+import VueRouter from 'vue-router'
 import Vuetify from 'vuetify'
 import initialize from '@/plugins/i18n'
 
 const vuetify = new Vuetify({})
+const router = new VueRouter()
 const i18n = initialize(Vue)
 
 const reviews = [
@@ -44,13 +45,13 @@ const reviews = [
 ]
 
 describe('AgmExtensionReviewTable.vue', () => {
-  const { location } = window
   let wrapper: any
   let searchReviews: any
 
   const mountTable = () => mount(AgmExtensionReviewTable, {
     vuetify,
     localVue: createLocalVue(),
+    router,
     i18n,
     mocks: {
       $t: (mock) => mock
@@ -72,15 +73,10 @@ describe('AgmExtensionReviewTable.vue', () => {
     sessionStorage.removeItem(SessionStorageKeys.AgmExtensionReviewPaginationOptions)
     searchReviews = vi.spyOn(BusinessService, 'searchReviews')
       .mockResolvedValue({ reviews, total: 3, page: 1, limit: 5 } as any)
-
-    // jsdom's window.location.assign is non-configurable, so it can't be spied on directly.
-    delete (window as any).location
-    window.location = { assign: vi.fn() } as any
   })
 
   afterEach(() => {
     wrapper.destroy()
-    window.location = location as any
     vi.restoreAllMocks()
     vi.useRealTimers()
   })
@@ -137,11 +133,8 @@ describe('AgmExtensionReviewTable.vue', () => {
     expect(rows.at(2).find('[data-test="view-agm-extension-button-3"]').text()).toBe('Open')
   })
 
-  it.each([
-    ['https://corps.example.com/'],
-    ['https://corps.example.com']
-  ])('opens the review page in the corps app (%s)', async (corpsUrl) => {
-    vi.spyOn(ConfigHelper, 'getBusinessCorpsUrl').mockReturnValue(corpsUrl)
+  it('opens the review page', async () => {
+    const push = vi.spyOn(router, 'push').mockImplementation(() => Promise.resolve() as any)
     wrapper = mountTable()
     await settle()
 
@@ -152,10 +145,10 @@ describe('AgmExtensionReviewTable.vue', () => {
       await button.trigger('click')
     }
 
-    expect((window.location.assign as any).mock.calls).toEqual([
-      ['https://corps.example.com/agm-extension/BC0987322/101'],
-      ['https://corps.example.com/agm-extension/BC0987326/102'],
-      ['https://corps.example.com/agm-extension/BC0987327/103']
+    expect(push.mock.calls).toEqual([
+      ['/staff/agm-extension-review/1'],
+      ['/staff/agm-extension-review/2'],
+      ['/staff/agm-extension-review/3']
     ])
   })
 

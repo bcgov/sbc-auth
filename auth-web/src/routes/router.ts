@@ -1,5 +1,6 @@
 import * as VendorConnectionUtil from '@/util/vendor-connection-util'
 import {
+  AgmExtensionReviewBreadcrumb,
   CreatAccountBreadcrumb,
   InvoluntaryDissolutionBreadcrumb,
   RegistryHomeBreadcrumb,
@@ -22,6 +23,7 @@ import AccountSwitching from '@/views/auth/AccountSwitching.vue'
 import AccountUnlockSuccessView from '@/views/auth/account-freeze/AccountUnlockSuccessView.vue'
 import AdminDashboardView from '@/views/auth/staff/AdminDashboardView.vue'
 import AffidavitDownload from '@/components/auth/create-account/non-bcsc/AffidavitDownload.vue'
+import AgmExtensionReview from '@/views/auth/staff/AgmExtensionReview.vue'
 import ApiTermsOfUse from '@/views/auth/ApiTermsOfUse.vue'
 import AuthenticationOptionsView from '@/views/auth/AuthenticationOptionsView.vue'
 import BusinessProfileView from '@/views/auth/BusinessProfileView.vue'
@@ -876,6 +878,21 @@ export function getRoutes (): RouteConfig[] {
         allowedRoles: [Role.Staff],
         breadcrumb: [
           StaffDashboardBreadcrumb
+        ],
+        requiresAuth: true,
+        showNavBar: true
+      }
+    },
+    {
+      path: '/staff/agm-extension-review/:reviewId',
+      name: 'AgmExtensionReview',
+      component: AgmExtensionReview,
+      props: true,
+      meta: {
+        allowedRoles: [Role.Staff],
+        breadcrumb: [
+          StaffDashboardBreadcrumb,
+          AgmExtensionReviewBreadcrumb
         ],
         requiresAuth: true,
         showNavBar: true
