@@ -623,6 +623,34 @@ def test_staff_cannot_create_api_key(client, jwt, session, keycloak_mock, mock_c
     assert rv.status_code == HTTPStatus.UNAUTHORIZED
 
 
+@pytest.mark.parametrize("member_type", ["USER", "COORDINATOR"])
+def test_create_api_key_forbidden_for_non_admin_member(
+    client, jwt, session, keycloak_mock, mock_create_payment_settings, member_type
+):  # pylint:disable=unused-argument
+    """Assert that a non-admin member gets a 403 and no key is created, even when the latest terms are accepted."""
+    factory_document_model("k01", DocumentType.TERMS_OF_USE_API.value, "<p>Terms</p>")
+    org_id, admin_headers = _create_org_as_account_holder(client, jwt)
+    assert _post_terms(client, org_id, admin_headers, {"versionId": "k01"}).status_code == HTTPStatus.CREATED
+    # an account holder of some other account, who is only a member of this one
+    member_claims = TestJwtClaims.get_test_real_user(uuid.uuid4(), roles=["account_holder"])
+    member_headers = factory_auth_header(jwt=jwt, claims=member_claims)
+    rv = client.post("/api/v1/users", headers=member_headers, content_type="application/json")
+    factory_membership_model(rv.json["id"], org_id, member_type=member_type)
+
+    with patch("auth_api.services.api_gateway.RestService.post") as gateway_post:
+        rv = client.post(
+            f"/api/v1/orgs/{org_id}/api-keys",
+            headers=member_headers,
+            content_type="application/json",
+            data=json.dumps({"apiKeyName": "TEST"}),
+        )
+    assert rv.status_code == HTTPStatus.FORBIDDEN
+    gateway_post.assert_not_called()
+
+    rv = client.get(f"/api/v1/orgs/{org_id}", headers=admin_headers, content_type="application/json")
+    assert not rv.json.get("hasApiAccess")
+
+
 @pytest.mark.parametrize(
     "payload",
     [{}, {"versionId": ""}, {"versionId": 1}, {"versionId": "k01", "other": "value"}],
