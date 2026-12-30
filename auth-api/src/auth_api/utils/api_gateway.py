@@ -207,6 +207,18 @@ def generate_client_representation(account_id: int, client_id: str) -> dict:
                 },
             },
             {
+                "name": "aud-namex-services-mapper",
+                "protocol": "openid-connect",
+                "protocolMapper": "oidc-audience-mapper",
+                "consentRequired": False,
+                "config": {
+                    "id.token.claim": "false",
+                    "access.token.claim": "true",
+                    "included.custom.audience": "NameX",
+                    "userinfo.token.claim": "false",
+                },
+            },
+            {
                 "name": "idp_userid",
                 "protocol": "openid-connect",
                 "protocolMapper": "oidc-hardcoded-claim-mapper",
