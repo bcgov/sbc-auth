@@ -213,13 +213,15 @@ def accept_affiliation_invitation_token(affiliation_invitation_id, affiliation_i
                 .as_dict()
                 .get("id")
             )
-            response, status = (
-                AffiliationInvitationService.accept_affiliation_invitation(
-                    affiliation_invitation_id, user, origin
-                ).as_dict(mask_email=True),
-                HTTPStatus.OK,
+            accepted = AffiliationInvitationService.accept_affiliation_invitation(
+                affiliation_invitation_id, user, origin
             )
+            response = {**accepted.as_dict(mask_email=True), "acceptedCount": accepted.accepted_count}
+            status = HTTPStatus.OK
     except BusinessException as exception:
+        current_app.logger.warning(
+            f"Affiliation invitation {affiliation_invitation_id} accept failed: {exception.code}"
+        )
         response, status = {"code": exception.code, "message": exception.message}, exception.status_code
     return response, status
 

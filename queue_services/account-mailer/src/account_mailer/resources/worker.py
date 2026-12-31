@@ -457,8 +457,10 @@ def handle_unaffiliated_email_invitation(message_type, email_msg):
         template_name = TemplateType.AFFILIATION_INVITATION_UNAFFILIATED_EMAIL_REMINDER_TEMPLATE_NAME.value
 
     business_count = email_msg.get("businessCount", 1)
-    if business_count > 1:
-        template_name = TemplateType.AFFILIATION_INVITATION_UNAFFILIATED_MULTIPLE_EMAIL_TEMPLATE_NAME.value
+    if business_count >= current_app.config["LAW_FIRM_MIN_BUSINESS_COUNT"]:
+        template_name = TemplateType.AFFILIATION_INVITATION_UNAFFILIATED_LAW_FIRM_EMAIL_TEMPLATE_NAME.value
+    elif business_count > 1:
+        template_name = TemplateType.AFFILIATION_INVITATION_UNAFFILIATED_SMALL_BUSINESS_EMAIL_TEMPLATE_NAME.value
 
     email_dict = common_mailer.process(
         org_id=None,
@@ -490,6 +492,13 @@ def handle_affiliation_confirmation_email(message_type, email_msg):
     template_name = TemplateType.AFFILIATION_CONFIRMATION_EMAIL_TEMPLATE_NAME.value
     subject = SubjectType.AFFILIATION_CONFIRMATION_EMAIL.value
 
+    # One confirmation covering a batch accept of several businesses.
+    business_count = email_msg.get("businessCount", 1)
+    if business_count >= current_app.config["LAW_FIRM_MIN_BUSINESS_COUNT"]:
+        template_name = TemplateType.AFFILIATION_CONFIRMATION_LAW_FIRM_EMAIL_TEMPLATE_NAME.value
+    elif business_count > 1:
+        template_name = TemplateType.AFFILIATION_CONFIRMATION_SMALL_BUSINESS_EMAIL_TEMPLATE_NAME.value
+
     email_dict = common_mailer.process(
         org_id=None,
         recipients=email_msg.get("emailAddresses"),
@@ -498,6 +507,10 @@ def handle_affiliation_confirmation_email(message_type, email_msg):
         logo_url=logo_url,
         business_name=business_name,
         business_identifier=business_identifier,
+        business_count=business_count,
+        office_email=email_msg.get("officeEmail"),
+        account_number=email_msg.get("accountNumber"),
+        account_name=email_msg.get("accountName"),
         context_url=context_url,
         completion_date=display_date,
     )

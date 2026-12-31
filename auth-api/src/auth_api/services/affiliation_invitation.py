@@ -37,6 +37,7 @@ from auth_api.models.affiliation import Affiliation as AffiliationModel
 from auth_api.models.dataclass import (
     AffiliationInvitationData,
     AffiliationInvitationSearch,
+    BatchConfirmationEmailData,
     UnaffiliatedBatchEmailInvitationData,
     UnaffiliatedEmailInvitationData,
 )
@@ -81,6 +82,9 @@ class AffiliationInvitation:
 
     # login sources allowed to accept an UNAFFILIATED_EMAIL (SAF) invitation token (all login page options)
     UNAFFILIATED_ACCEPT_LOGIN_SOURCES = (LoginSource.BCSC.value, LoginSource.BCEID.value, LoginSource.IDIR.value)
+
+    # Invitations accepted by a batch accept call
+    accepted_count = 1
 
     def __init__(self, model):
         """Return an affiliation invitation service instance."""
@@ -761,6 +765,10 @@ class AffiliationInvitation:
                 else 12 * 60 * 60  # 12 hours
             )
 
+        # Batch (shared-token) magic links don't expire
+        if AffiliationInvitation._is_batch_invitation(affiliation_invitation):
+            token_valid_for = None
+
         try:
             token_payload = serializer.loads(token, salt=CONFIG.EMAIL_SECURITY_PASSWORD_SALT, max_age=token_valid_for)
             token_invitation_id = token_payload.get("id")
@@ -770,6 +778,9 @@ class AffiliationInvitation:
                 raise BusinessException(Error.INVALID_AFFILIATION_INVITATION_TOKEN, None)
 
         except Exception as e:  # noqa: E722
+            current_app.logger.info(
+                f"Affiliation invitation {affiliation_invitation_id} token rejected: {type(e).__name__}"
+            )
             raise BusinessException(Error.EXPIRED_AFFILIATION_INVITATION, None) from e
 
         if affiliation_invitation.invitation_status_code == InvitationStatus.ACCEPTED.value:
@@ -897,17 +908,49 @@ class AffiliationInvitation:
             EntityMappingService.populate_entity_mappings_for_identifiers(
                 [invitation.entity.business_identifier for invitation in newly_affiliated]
             )
-        if len(newly_affiliated) == 1 and (
-            recipient_email := AffiliationInvitation.get_affiliation_confirmation_recipients(
-                affiliation_invitation, user
-            )
-        ):
+        recipient_email = (
+            AffiliationInvitation.get_affiliation_confirmation_recipients(affiliation_invitation, user)
+            if newly_affiliated
+            else None
+        )
+        if recipient_email and len(invitations) > 1:
+            AffiliationInvitation._send_batch_confirmation_email(invitations, org_id, recipient_email, accepted_date)
+        elif recipient_email:
             AffiliationService.send_affiliation_confirmation_email(
                 newly_affiliated[0].entity, newly_affiliated[0], recipient_email
             )
-        # TODO(#35616): send one multiple-businesses confirmation email when len(newly_affiliated) > 1.
 
-        return AffiliationInvitation(affiliation_invitation)
+        result = AffiliationInvitation(affiliation_invitation)
+        result.accepted_count = len(invitations)
+        return result
+
+    @staticmethod
+    def _is_batch_invitation(affiliation_invitation: AffiliationInvitationModel) -> bool:
+        """Return True if the invitation shares its token with other invitations (sent by the batch endpoint)."""
+        return (
+            affiliation_invitation.type == AffiliationInvitationType.UNAFFILIATED_EMAIL.value
+            and bool(affiliation_invitation.token)
+            and AffiliationInvitationModel.query.filter_by(token=affiliation_invitation.token).count() > 1
+        )
+
+    @staticmethod
+    def _send_batch_confirmation_email(
+        invitations: list[AffiliationInvitationModel], org_id: int, recipient_email: str, completion_date: datetime
+    ):
+        """Send the confirmation email for a batch accept. The mailer decides the template used by business count."""
+        mailer_data = BatchConfirmationEmailData(
+            email_addresses=recipient_email,
+            business_count=len(invitations),
+            office_email=invitations[0].recipient_email,
+            account_number=org_id,
+            account_name=OrgModel.find_by_org_id(org_id).name,
+            context_url=f"{current_app.config.get('BC_REGISTRY_HOME_URL')}login",
+            completion_date=completion_date,
+        )
+        publish_to_mailer(
+            notification_type=QueueMessageType.AFFILIATION_CONFIRMATION_EMAIL.value,
+            data=mailer_data.to_dict(),
+        )
 
     @staticmethod
     def get_affiliation_confirmation_recipients(

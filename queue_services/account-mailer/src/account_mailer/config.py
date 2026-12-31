@@ -146,6 +146,7 @@ class _Config:  # pylint: disable=too-few-public-methods
     LEGISLATIVE_TIMEZONE = os.getenv("LEGISLATIVE_TIMEZONE", "America/Vancouver")
 
     FIN_EMAIL = os.getenv("FIN_EMAIL", "")
+    LAW_FIRM_MIN_BUSINESS_COUNT = int(os.getenv("LAW_FIRM_MIN_BUSINESS_COUNT", "10"))
 
 
 class DevConfig(_Config):  # pylint: disable=too-few-public-methods

@@ -247,6 +247,19 @@ class ConfirmationEmailData(Serializable):
 
 
 @dataclass
+class BatchConfirmationEmailData(Serializable):
+    """Data for sending one affiliation confirmation email for a batch accept to the mailer queue."""
+
+    email_addresses: str
+    business_count: int
+    office_email: str
+    account_number: int
+    account_name: str
+    context_url: str
+    completion_date: str
+
+
+@dataclass
 class AffiliationBase:
     """Small class for searching in Names and LEAR."""
 
