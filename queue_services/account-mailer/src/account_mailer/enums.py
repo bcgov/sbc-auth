@@ -189,10 +189,15 @@ class TemplateType(Enum):
     AFFILIATION_INVITATION_UNAFFILIATED_EMAIL_REMINDER_TEMPLATE_NAME = (
         "affiliation_invitation_unaffiliated_reminder_email"
     )
-    AFFILIATION_INVITATION_UNAFFILIATED_MULTIPLE_EMAIL_TEMPLATE_NAME = (
-        "affiliation_invitation_unaffiliated_multiple_email"
+    AFFILIATION_INVITATION_UNAFFILIATED_SMALL_BUSINESS_EMAIL_TEMPLATE_NAME = (
+        "affiliation_invitation_unaffiliated_small_business_email"
+    )
+    AFFILIATION_INVITATION_UNAFFILIATED_LAW_FIRM_EMAIL_TEMPLATE_NAME = (
+        "affiliation_invitation_unaffiliated_law_firm_email"
     )
     AFFILIATION_CONFIRMATION_EMAIL_TEMPLATE_NAME = "affiliation_confirmation_email"
+    AFFILIATION_CONFIRMATION_SMALL_BUSINESS_EMAIL_TEMPLATE_NAME = "affiliation_confirmation_small_business_email"
+    AFFILIATION_CONFIRMATION_LAW_FIRM_EMAIL_TEMPLATE_NAME = "affiliation_confirmation_law_firm_email"
     ACCOUNT_LINK_CREATED_TEMPLATE_NAME = "account_link_created_email"
     ACCOUNT_LINK_REMOVED_TEMPLATE_NAME = "account_link_removed_email"
     ACCOUNT_LINK_EXPIRY_TEMPLATE_NAME = "account_link_expiry_email"

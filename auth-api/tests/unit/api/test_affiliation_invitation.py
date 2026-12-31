@@ -32,7 +32,7 @@ from auth_api.schemas import utils as schema_utils
 from auth_api.services import AffiliationInvitation as AffiliationInvitationService
 from auth_api.services import Entity as EntityService
 from auth_api.services.keycloak import KeycloakService
-from auth_api.utils.enums import AffiliationInvitationType, InvitationStatus
+from auth_api.utils.enums import AffiliationInvitationType, InvitationStatus, QueueMessageType
 from auth_api.utils.util import mask_email
 from tests.utilities.factory_scenarios import TestContactInfo, TestEntityInfo, TestJwtClaims, TestOrgInfo
 from tests.utilities.factory_utils import factory_affiliation_invitation, factory_auth_header
@@ -1678,3 +1678,58 @@ def test_send_unaffiliated_batch_refreshes_existing_invitations(
 def test_send_unaffiliated_batch_requires_identifier_list(client, jwt, session, keycloak_mock, body):
     """Assert the batch endpoint rejects a missing, empty or non-list identifiers value."""
     assert _post_batch(client, jwt, body).status_code == HTTPStatus.BAD_REQUEST
+
+
+def test_accept_shared_token_returns_count_and_sends_one_batch_confirmation(
+    client, jwt, session, keycloak_mock, business_mock, entity_mapping_mock, mock_service_account_token
+):
+    """Assert a batch accept returns acceptedCount and publishes one confirmation email for the whole batch."""
+    identifiers = ["CP0002301", "CP0002302", "CP0002303"]
+    primary, _ = _send_shared_token_invitations(client, jwt, identifiers)
+    org_id, accept_headers = _create_bcsc_org(client, jwt)
+
+    with (
+        patch(
+            "auth_api.services.affiliation_invitation.AffiliationInvitation.get_affiliation_confirmation_recipients",
+            return_value="accepter@test.com",
+        ),
+        patch("auth_api.services.affiliation_invitation.publish_to_mailer") as mock_mailer,
+    ):
+        rv = _accept(client, primary, accept_headers)
+
+    assert rv.status_code == HTTPStatus.OK
+    assert rv.json["acceptedCount"] == len(identifiers)
+    mock_mailer.assert_called_once()
+    assert mock_mailer.call_args.kwargs["notification_type"] == QueueMessageType.AFFILIATION_CONFIRMATION_EMAIL.value
+    data = mock_mailer.call_args.kwargs["data"]
+    assert data["emailAddresses"] == "accepter@test.com"
+    assert data["businessCount"] == len(identifiers)
+    assert data["accountNumber"] == org_id
+    assert data["accountName"] == TestOrgInfo.org1["name"]
+
+
+def test_accept_shared_token_does_not_expire(
+    client, jwt, session, keycloak_mock, business_mock, entity_mapping_mock, mock_service_account_token
+):
+    """Assert a batch magic link is still accepted well after its expiry date."""
+    with freeze_time(datetime.now() - timedelta(days=30)):
+        primary, _ = _send_shared_token_invitations(client, jwt, ["CP0002311", "CP0002312"])
+    _, accept_headers = _create_bcsc_org(client, jwt)
+
+    rv = _accept(client, primary, accept_headers)
+
+    assert rv.status_code == HTTPStatus.OK
+    assert rv.json["acceptedCount"] == 2
+
+
+def test_accept_single_token_returns_accepted_count_of_one(
+    client, jwt, session, keycloak_mock, business_mock, entity_mapping_mock, mock_service_account_token
+):
+    """Assert a single-business accept returns acceptedCount of 1."""
+    primary, _ = _send_shared_token_invitations(client, jwt, ["CP0002321"])
+    _, accept_headers = _create_bcsc_org(client, jwt)
+
+    rv = _accept(client, primary, accept_headers)
+
+    assert rv.status_code == HTTPStatus.OK
+    assert rv.json["acceptedCount"] == 1

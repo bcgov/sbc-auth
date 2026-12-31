@@ -876,11 +876,20 @@ def test_unaffiliated_email_invitation_uses_reminder_template(app, session, clie
     assert "**Need Help?**" in email_body
 
 
-def test_unaffiliated_email_invitation_uses_multiple_template(app, session, client):
-    """Assert that an invitation covering more than one business renders the multiple-companies template."""
+@pytest.mark.parametrize(
+    "business_count, bucket_text, support_email",
+    [
+        (3, "**What you need to do:**", "bcrossupport@gov.bc.ca"),
+        (10, "**Your BC Registries account administrator must:**", "bcolhelp@gov.bc.ca"),
+    ],
+)
+def test_unaffiliated_email_invitation_uses_bucket_template(
+    app, session, client, business_count, bucket_text, support_email
+):
+    """Assert a batch invitation uses the small business template for 2-9 businesses and law firm for 10+."""
     mail_details = {
         "emailAddresses": "test@test.com",
-        "businessCount": 3,
+        "businessCount": business_count,
         "token": "ABC123",
         "contextUrl": "https://localhost.com?preset=bcscUser&token=ABC123",
         "expiryDate": f"{datetime(2026, 4, 16, 12, 0, 0)}",
@@ -889,12 +898,13 @@ def test_unaffiliated_email_invitation_uses_multiple_template(app, session, clie
     email = _send_unaffiliated_email_invitation(client, mail_details)
 
     assert email.get("recipients") == "test@test.com"
-    assert email.get("content").get("subject") == SubjectType.AFFILIATION_INVITATION_UNAFFILIATED_EMAIL.value
     email_body = email.get("content").get("body")
-    assert "# Managing your companies and access to the BC Business Registry" in email_body
-    assert "**3** companies associated with **test@test.com**" in email_body
+    assert "# Action Required: Access Your Companies in the BC Business Registry" in email_body
+    assert f"**{business_count}** companies associated with **test@test.com**" in email_body
+    assert "Action required by: **April 16, 2026**" in email_body
     assert "https://localhost.com?preset=bcscUser&amp;token=ABC123" in email_body
-    assert "April 16, 2026" in email_body
+    assert bucket_text in email_body
+    assert support_email in email_body
     assert UNAFFILIATED_EMAIL_ONLY_TEXT not in email_body
 
 
@@ -926,6 +936,38 @@ def test_affiliation_confirmation_email(app, session, client):
         assert email_body is not None
         assert "https://localhost.com/login" in email_body
         assert "April 16, 2026" in email_body
+
+
+@pytest.mark.parametrize(
+    "business_count, bucket_text",
+    [
+        (3, "Associated Office Email Address: **office@test.com**"),
+        (12, "Managing Company Name: **Test Law Firm**"),
+    ],
+)
+def test_affiliation_confirmation_email_uses_bucket_template(app, session, client, business_count, bucket_text):
+    """Assert a batch accept confirmation uses the small business template for 2-9 businesses and law firm for 10+."""
+    with patch.object(notification_service, "send_email", return_value=None) as mock_send:
+        mail_details = {
+            "emailAddresses": "test@test.com",
+            "businessCount": business_count,
+            "officeEmail": "office@test.com",
+            "accountNumber": 1234,
+            "accountName": "Test Law Firm",
+            "contextUrl": "https://localhost.com/login",
+            "completionDate": f"{datetime(2026, 4, 16, 12, 0, 0)}",
+        }
+        helper_add_event_to_queue(
+            client,
+            message_type=QueueMessageTypes.AFFILIATION_CONFIRMATION_EMAIL.value,
+            mail_details=mail_details,
+        )
+
+        email_body = mock_send.call_args.args[0].get("content").get("body")
+        assert f"Managed Businesses: **{business_count}**" in email_body
+        assert "BC Registry Account Number: **1234**" in email_body
+        assert "Completion Date: **April 16, 2026**" in email_body
+        assert bucket_text in email_body
 
 
 def test_account_link_created_email(app, session, client):

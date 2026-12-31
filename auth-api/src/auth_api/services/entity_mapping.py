@@ -18,6 +18,7 @@ from requests import HTTPError
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.dialects.postgresql import array
 
+from auth_api.config import get_named_config
 from auth_api.models import db
 from auth_api.models.affiliation import Affiliation as AffiliationModel
 from auth_api.models.dataclass import AffiliationBase, AffiliationSearchDetails
@@ -34,7 +35,7 @@ class EntityMappingService:
     """
 
     # Max identifiers per legal-api affiliation_mappings request.
-    FETCH_CHUNK_SIZE = 250
+    FETCH_CHUNK_SIZE = get_named_config().ENTITY_MAPPING_FETCH_CHUNK_SIZE
 
     @staticmethod
     def paginate_from_affiliations(org_id: int, search_details: AffiliationSearchDetails):
