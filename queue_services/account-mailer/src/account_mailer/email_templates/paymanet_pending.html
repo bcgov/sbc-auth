@@ -1,26 +1,36 @@
-# Payment is now due for pending transaction on your account
+# {% if paymentDueDate %}Pay by {{paymentDueDate}} for your pending transaction{% else %}Payment is now due for pending transaction on your account{% endif %}
 
-The following account has a **balance due of ${{transactionAmount}}.**
+Payment is due for your pending transaction.
 
-## {{ account_number }}: {{ account_name_with_branch }}
+The following account has a **balance due of ${{transactionAmount}}**.
+
+**Account name:** {{ account_name_with_branch }}  
+**Account number:** {{ account_number }}
 
 {% if paymentDueDate %}
-**Must be paid by {{paymentDueDate}}.** We must receive your full payment by this date, or this transaction will be cancelled. Online banking payments can take 2 to 5 days to arrive.
+We must receive your full payment by this date, or this transaction will be cancelled. Online banking payments can take 2 to 5 days to arrive.
 
 {% endif %}
-Products and services will not be available until payment is received in full. Online Banking payments can **expect between 2-5 days** for your payment to reach us.
+---
 
 ## How to pay with online banking:
 
 1. Sign in to your financial institution's online banking website or app
-1. Go to your financial institution's bill payment page
-1. Enter "BC Registries" as payee
-1. Enter this payment identifier as your account number: {{cfsAccountId}}
-1. Submit your payment for the balance due
+1. Go to the bill payment page
+1. Add "**BC Registries**" as payee
+1. Enter this payment identifier exactly: **{{cfsAccountId}}**  
+   (Your bank may call this field "account number" or "customer number")
+1. Submit your payment {% if paymentSubmitByDate %}before {{paymentSubmitByDate}}, because payments take time to process.{% else %}for the balance due{% endif %}
 
-Payee Name:             BC Registries
-Payment Identifier:         {{cfsAccountId}}
+**Payee Name:** BC Registries  
+**Payment Identifier:** {{cfsAccountId}}
 
-Log in to BC Registries and Online Services to access your account.
+[Log in]({{ url }}) to access your account.
 
-[Log in]({{ url }})
+---
+
+**BC Registries and Online Services**
+
+Toll Free: 1-877-526-1526  
+Victoria Office: 250-387-7848  
+Email: [BCRegistries@gov.bc.ca](mailto:BCRegistries@gov.bc.ca)
